@@ -45,7 +45,7 @@ public partial class OperacionOverlord : MonoBehaviour
     // ------------------------------------------------------------------ constantes
     const float PI = Mathf.PI;
     const float RD = Mathf.Rad2Deg;
-    const float MOUSE_SENS = 0.022f;   // radianes por unidad de eje (≈ 0.0022 rad/píxel)
+    float MOUSE_SENS = 0.022f;   // radianes por unidad de eje (≈ 0.0022 rad/píxel)
     const int VML = 9;                 // capa del viewmodel
     const int NW = 12;                 // cantidad de armas
     static readonly int[] DX = { 1, -1, 0, 0 };
@@ -1779,7 +1779,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         if (locked)
         {
             float k = MOUSE_SENS * (1 - ads * .5f), mx = Input.GetAxisRaw("Mouse X"), my = Input.GetAxisRaw("Mouse Y");
-            yaw += mx * k; pit = Mathf.Clamp(pit + my * k, -1.3f, 1.3f); sx -= mx * 10; sy += my * 10;
+            yaw += mx * k; pit = Mathf.Clamp(pit + my * k * (invY ? -1 : 1), -1.3f, 1.3f); sx -= mx * 10; sy += my * 10;
         }
         else if (Input.GetMouseButtonDown(0)) Lock();
         bool down = Input.GetMouseButton(0) && locked; adsOn = Input.GetMouseButton(1) && locked;
@@ -1812,7 +1812,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         if (Py <= newGround)
         {
             if (vy < -3.5f) { landDip = Mathf.Clamp(-vy * .018f, .03f, .18f); PlayClip(BuildStepClip(!horizon), Mathf.Clamp01(-vy / 12f) * .55f); }
-            if (vy < -13.5f) Damage((int)((-vy - 12.5f) * 8f));
+            if (vy < -9.5f) Damage((int)((-vy - 8.5f) * 7f));   // caídas desde plataformas altas duelen
             Py = newGround; vy = 0; grounded = true;
         }
         landDip = Mathf.MoveTowards(landDip, 0, dt * 1.1f);
@@ -1980,7 +1980,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         float k = 1 - ads, by = Mathf.Abs(Mathf.Cos(bob)) * .05f * (1 - ads * .8f);
         camT.position = new Vector3(Px, Py + 1.65f + by - landDip, Pz);
         camT.rotation = Quaternion.Euler(-pit * RD, yaw * RD, Mathf.Sin(bob) * .006f * RD);
-        cam.fieldOfView = 72 - ads * ZOOM[wp];
+        cam.fieldOfView = fovBase - ads * ZOOM[wp];
         WeaponDef W = WP[wp];
         float lw = (rel > 0 ? Mathf.Sin(Mathf.Min(1, rel / W.rl) * PI) * .22f : 0) + sw * .5f;
         for (int i = 0; i < GN.Length; i++) GN[i].gameObject.SetActive(wp == i);
@@ -2087,7 +2087,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         if (sTxt == null) GuiInit();
         float s = Screen.height / 720f; GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1)); float gw = Screen.width / s, gh = 720f;
         if (state == St.Play || state == St.Dead || state == St.Win) DrawHud(gw, gh);
-        if (state == St.Menu || state == St.Dead || state == St.Win) DrawCard(gw, gh);
+        if (!cfgOpen && (state == St.Menu || state == St.Dead || state == St.Win)) DrawCard(gw, gh);
         if (state == St.Load) DrawLoad(gw, gh); ExtraGUI(gw, gh); GuardadoGUI(gw, gh);
     }
 
@@ -2294,12 +2294,9 @@ public partial class OperacionOverlord
     {
         if (!Input.GetKey(KeyCode.F3) && !Input.GetKey(KeyCode.F4))
         {
-            for (int i = 0; i < 9; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) && owned[i]) Swap(i);
-            if (NW > 9 && Input.GetKeyDown(KeyCode.Alpha0) && owned[9]) Swap(9);
-            if (NW > 10 && Input.GetKeyDown(KeyCode.Minus) && owned[10]) Swap(10);
-            if (NW > 11 && Input.GetKeyDown(KeyCode.Equals) && owned[11]) Swap(11);
+            for (int i = 0; i < 5; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) CategoriaTecla(i);   // 1-5 = categoría; repetir = siguiente arma
             if (Input.GetKeyDown(KeyCode.Q))
-                for (int k = 1; k < NW; k++) { int j = (wp + k) % NW; if (owned[j]) { Swap(j); break; } }
+                for (int k = 1; k < NW; k++) { int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k) % NW]; if (owned[j]) { SwapBase(j); break; } }
         }
         for (int i = rockets.Count - 1; i >= 0; i--)
         {
@@ -2336,8 +2333,7 @@ public partial class OperacionOverlord
         if (wheel != 0)
             for (int k = 1; k < NW; k++)   // salta las armas que no tienes
             {
-                int j = (wp + k * (wheel < 0 ? 1 : NW - 1)) % NW;
-                if (owned[j]) { Swap(j); break; }
+                int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k * (wheel < 0 ? 1 : NW - 1)) % NW]; if (owned[j]) { SwapBase(j); break; }
             }
         if (Input.GetKeyDown(KeyCode.G) && gren > 0)
         {
@@ -2390,7 +2386,7 @@ public partial class OperacionOverlord
     bool Paused()
     {
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P)) Free();
-        else if (paused && Input.GetMouseButtonDown(0)) { Lock(); fireT = .25f; }
+        else if (paused && !cfgOpen && Input.GetMouseButtonDown(0)) { Lock(); fireT = .25f; }
         paused = Cursor.lockState != CursorLockMode.Locked;
         Time.timeScale = paused ? 0 : 1;
         return paused;
@@ -2398,13 +2394,16 @@ public partial class OperacionOverlord
     void ExtraView(float dt)
     {
         if (state != St.Play) { paused = false; Time.timeScale = 1; }
+        if (!cfgInit) CfgInit();
+        if (Input.GetKeyDown(KeyCode.F5) || (cfgOpen && Input.GetKeyDown(KeyCode.Escape))) AjustesToggle();
+        if (Input.GetKeyDown(KeyCode.F7)) { lv = lv < 9 ? 9 : 9 + (lv - 8) % 4; if (state == St.Menu) NewGame(); else LoadScene(); }
         if (Input.GetKeyDown(KeyCode.F6)) { dif = (dif + 1) % 3; Say("Dificultad: " + DIF_NAME[dif]); }
         if (Input.GetKeyDown(KeyCode.F2)) { hq = !hq; QualitySettings.pixelLightCount = hq ? 8 : 3; QualitySettings.antiAliasing = hq ? 2 : 0; Say(hq ? "Calidad alta" : "Calidad rendimiento"); }
         wcam.enabled = !(wp == 4 && ads > .85f);
         if (boomT > 0) { boomT -= dt; mfLight.intensity = 6; mfLight.transform.position = boomPos; }
         if (skyExterior)
         {
-            if (Input.GetKeyDown(KeyCode.F5)) ApplySky((skyType + 1) % 4, true);
+            
             if (skyDome != null) skyDome.position = new Vector3(Px, 0, Pz);
             if (cloudMatLow != null) cloudMatLow.mainTextureOffset += new Vector2(dt * .011f, dt * .004f);
             if (cloudMatHigh != null) cloudMatHigh.mainTextureOffset += new Vector2(-dt * .005f, dt * .013f);
@@ -2448,9 +2447,7 @@ public partial class OperacionOverlord
             fw.mesh.vertices = v;
         }
     }
-    void ExtraGUI(float gw, float gh)
-    {
-        if (state != St.Play) return;
+    void ExtraGUI(float gw, float gh) { AjustesGUI(gw, gh); if (state != St.Play) return;
         GranadasEnemigasGUI(gw, gh);   // [Claude :)] indicador de granada entrante
         if (wp == 4 && ads > .85f)
         {
@@ -2458,7 +2455,8 @@ public partial class OperacionOverlord
             Rc(0, 0, side, gh, Color.black); Rc(gw - side, 0, side, gh, Color.black);
             Rc(side, gh / 2 - 1, gh, 2, Color.black); Rc(gw / 2 - 1, 0, 2, gh, Color.black);
         }
-        Txt(24, gh - 104, 520, 24, "GRANADAS (G): " + gren + "  ·  ARMAS: 1-9, 0, -, =, Q", 14, Hx(0xd8c98a), TextAnchor.UpperLeft, true, false);
+        BarraCategorias(gw, gh);
+        Txt(24, gh - 104, 520, 24, "GRANADAS (G): " + gren + "  ·  1-5 armas  ·  F5 ajustes", 14, Hx(0xd8c98a), TextAnchor.UpperLeft, true, false);
         if (paused) { Rc(0, 0, gw, gh, new Color(0, 0, 0, .65f)); Txt(0, 0, gw, gh, "PAUSA\nClic para continuar · F2 calidad", 30, Color.white, TextAnchor.MiddleCenter, true, false); }
     }
 }
@@ -2802,6 +2800,7 @@ public partial class OperacionOverlord
         GuardadoTick();
         int act = (lv - 1) % 8;
         SEC[(lv - 1) % 4].n = ACTOS[act, 0]; SEC[(lv - 1) % 4].tip = ACTOS[act, 1];
+        if (lv > 8) { SEC[(lv - 1) % 4].n = OPS[(lv - 9) % 4]; SEC[(lv - 1) % 4].tip = "Operación especial: cumple los objetivos en orden."; }
         vmRoot.gameObject.SetActive(state == St.Play);
         if (state == St.Menu)
         {
@@ -2812,11 +2811,12 @@ public partial class OperacionOverlord
         if (state == St.Win && !carded)
         {
             carded = true; cardT = "ACTO " + lv + " COMPLETADO"; cardX = ACTOS[act, 3] + "\n\nEN LA HISTORIA: " + HECHOS[act] + "\n\nAlarmas: " + alarms + "   Tiempo: " + TiempoTxt() + "   Cabezas: " + headshots;
-            if (act == 7)
+            if (lv > 8) { cardT = "OPERACIÓN COMPLETADA"; cardX = OPS[(lv - 9) % 4] + "\nAlarmas: " + alarms + "   Tiempo: " + TiempoTxt(); }
+            else if (act == 7)
             {
-                cardT = "MISIÓN CUMPLIDA"; cardB = "Jugar de nuevo";
+                cardT = "MISIÓN CUMPLIDA"; cardB = "Operaciones especiales";
                 cardX = (alarms == 0 ? "Nadie supo que estuviste ahí. El depósito estalla a tus espaldas y las baterías callan." : "Sales entre sirenas y disparos, pero los planos llegan a tiempo.") + "\n\nEN LA HISTORIA: " + HECHOS[7] + "\nReyes y Colette son ficticios.\nAlarmas: " + alarms;
-                cardAct = delegate { lv = 1; NewGame(); };
+                cardAct = delegate { lv = 9; AddAmmo(); LoadScene(); };
             }
         }
         if (state != St.Play || paused) return;
@@ -2825,14 +2825,15 @@ public partial class OperacionOverlord
         if (storyWorld != dynRoot)
         {
             storyWorld = dynRoot; mem.Clear(); goals.Clear(); Mundo(act);
-            if (lv == 1 || cargaPend)
+            if (lv == 1 || cargaPend || AMM.GetLength(0) < NW)
             {
                 owned = new bool[NW]; owned[1] = true; alarms = 0;
                 AMM = new int[,] { { 32, 64 }, { 6, 30 }, { 6, 18 }, { 32, 96 }, { 5, 20 }, { 8, 48 }, { 30, 120 }, { 10, 50 }, { 30, 120 }, { 30, 120 }, { 8, 48 }, { 1, 5 } };
                 wp = lastWp = 1; mag = 6; res = 30; gren = 1;
                 if (cargaPend) AplicarCarga();
             }
-            for (int i = 0; i < COUNT[act]; i++)
+            if (lv > 8) ObjetivosGrandes();
+            for (int i = 0; i < (lv > 8 ? 0 : COUNT[act]); i++)
             {
                 var e = en[i == 0 ? en.Count - 1 : en.Count / 2];
                 var t = new GameObject("Objetivo").transform; t.SetParent(dynRoot, false); t.position = new Vector3(e.x, e.y, e.z);
@@ -2854,23 +2855,23 @@ public partial class OperacionOverlord
             sw = 0; msgT = 0; if (wheel != 0 && j != lastWp) Say(WP[j].n);
             for (int i = 0; i < NW; i++) GN[i].gameObject.SetActive(i == wp);
         }
-        Drops();
+        Drops(); OperacionTick();
 
         // objetivos
         prompt = "";
         for (int i = goals.Count - 1; i >= 0; i--)
         {
             if (new Vector2(Px - goals[i].position.x, Pz - goals[i].position.z).magnitude > 1.5f || Mathf.Abs(Py - goals[i].position.y) > 1.8f) continue;
-            prompt = "E · " + ACTOS[act, 2];
+            prompt = "E · " + TxtObj();
             if (!Input.GetKeyDown(KeyCode.E)) continue;
             var gr = GetSfx("GRAB"); if (gr != null) PlayClip(gr, .65f); Destroy(goals[i].gameObject); goals.RemoveAt(i);
-            if (act == 2) { owned[3] = true; Say("Colette te entrega un Sten silenciado (4)"); }
-            if (act == 4) { owned[2] = true; Say("Carga colocada. Hallaste una escopeta (3)"); }
-            if (act == 5) { owned[6] = true; Say("Con el pase, una Thompson M1A1 (7)"); }
-            if (act == 6) { owned[8] = true; Say("Un paracaidista te cede una Bren (9)"); }
+            if (lv <= 8 && act == 2) { owned[3] = true; Say("Colette te entrega un Sten silenciado (4)"); }
+            if (lv <= 8 && act == 4) { owned[2] = true; Say("Carga colocada. Hallaste una escopeta (3)"); }
+            if (lv <= 8 && act == 5) { owned[6] = true; Say("Con el pase, una Thompson M1A1 (7)"); }
+            if (lv <= 8 && act == 6) { owned[8] = true; Say("Un paracaidista te cede una Bren (9)"); }
             if (goals.Count == 0) { EXT = realExit; if (act != 2 && act != 4 && act != 5 && act != 6) Say("Hecho. Ve a la puerta verde"); }
         }
-        if (goals.Count > 0 && new Vector2(Px - realExit.x, Pz - realExit.y).magnitude < 1.8f) prompt = "Aún no: " + ACTOS[act, 2];
+        if (goals.Count > 0 && new Vector2(Px - realExit.x, Pz - realExit.y).magnitude < 1.8f) prompt = "Aún no: " + TxtObj();
 
         // cuchillo
         knifeT -= Time.deltaTime;
@@ -2932,7 +2933,7 @@ public partial class OperacionOverlord
     {
         if (state != St.Play || paused || sTxt == null) return;
         float s = Screen.height / 720f, gw = Screen.width / s; GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        Txt(24, 96, 600, 24, "OBJETIVO: " + (goals.Count > 0 ? ACTOS[(lv - 1) % 8, 2] + DistObjetivo() : "escapa por la puerta verde") + "   ·   Alarmas: " + alarms, 15, Hx(0xffd24a), TextAnchor.UpperLeft, true, false);
+        Txt(24, 96, 600, 24, "OBJETIVO: " + (goals.Count > 0 ? TxtObj() + DistObjetivo() : "escapa por la puerta verde") + "   ·   Alarmas: " + alarms, 15, Hx(0xffd24a), TextAnchor.UpperLeft, true, false);
         if (prompt != "") Txt(0, 450, gw, 30, prompt, 20, Color.white, TextAnchor.UpperCenter, true, false);
         float sus = 0; foreach (var m in mem) if (!m.Key.dead && !m.Value.st) sus = Mathf.Max(sus, m.Value.sus);
         if (sus > .02f) { Rc(gw / 2 - 60, 300, 120, 8, new Color(0, 0, 0, .6f)); Rc(gw / 2 - 60, 300, 120 * sus, 8, Color.Lerp(Color.yellow, Color.red, sus)); }
@@ -3275,7 +3276,8 @@ public partial class OperacionOverlord
 
     void Mundo(int act)
     {
-        looted.Clear(); loot.Clear();
+        looted.Clear(); loot.Clear(); elevs.Clear(); cola.Clear();
+        if (lv > 8) { MundoGrande((lv - 9) % 4); return; }
         int style = STYLE[act];
         // [Claude :)] en los patios a cielo abierto (hotel, hangar, chateau) esto dejaba el horizonte a 80 m y el cielo no se veia
         if (!(style == 0 && skyExterior)) { RenderSettings.fogDensity = style == 0 ? .058f : .022f; cam.farClipPlane = style == 0 || style == 3 ? 80 : 300; }
@@ -3445,7 +3447,8 @@ public partial class OperacionOverlord
         EnsureConnected(2, N / 2, null);
         // Construir malla 3D del terreno exterior con colisionador
         var extMbs = new Dictionary<Material, MB>();
-        BuildFloorMesh(extMbs, ground, wall, mFw, null);
+        muroMat = new Material[N, N]; MejorasViejas(style, wall);
+        BuildFloorMesh(extMbs, ground, wall, mFw, null); MurosAMalla(extMbs);
         foreach (var kv in extMbs)
         {
             var ms = kv.Value.Build(); garbage.Add(ms);
@@ -3473,10 +3476,7 @@ public partial class OperacionOverlord
         }
         foreach (var e in en) { Vector2 p = Free2(14); e.x = p.x; e.z = p.y; e.homeX = p.x; e.homeZ = p.y; e.lastX = p.x; e.lastZ = p.y; e.y = SampleFloorY(p.x, p.y); e.g.position = new Vector3(p.x, e.y, p.y); }
         foreach (var k in pk) { Vector2 p = Free2(6); k.x = p.x; k.z = p.y; k.y = SampleFloorY(p.x, p.y); k.o.position = new Vector3(p.x, k.y + .35f, p.y); }
-        Bfs();
-    }
-
-    void Drops()
+        SoldadosDiferidos(); Bfs(); } void Drops()
     {
         foreach (var e in en)
         {
@@ -4070,7 +4070,7 @@ public partial class OperacionOverlord
     Transform culata;
 
     // ---------- guerra ----------
-    class Nido { public Enemy tirador; public Vector2 p; public Transform raiz; public float tiro, pausa; public int balas; }
+    class Nido { public Enemy tirador; public Vector2 p; public Transform raiz, arma; public float tiro, pausa; public int balas; }
     Nido nido;
     Transform guerraWorld; OverlordGuerraGUI guerraGui;
     float reloj, obusT, impactoT; bool obusEnVuelo, obusAvisado; Vector3 obus;
@@ -4139,7 +4139,7 @@ public partial class OperacionOverlord
         culataAbierta = atascada = cerrojoPendiente = cargando = mantenido = recalentado = expulsar = sinAire = ruido = false;
         obusT = 5; obusEnVuelo = obusAvisado = false;
         nido = null;
-        if (act == 0 || act == 3 || act == 7) CrearNido();
+        if (act == 0 || act == 3 || act == 7 || lv > 8) CrearNido();
     }
 
     void ArmasTick(float dt)
@@ -4221,7 +4221,7 @@ public partial class OperacionOverlord
     }
 
     // ---------- nido de MG42 ----------
-    void CrearNido()
+    void CrearNidoViejo()
     {
         Enemy tirador = en.Find(e => !e.dead && !e.o);
         if (tirador == null) return;
@@ -4261,12 +4261,13 @@ public partial class OperacionOverlord
     {
         if (nido == null) return;
         var e = nido.tirador;
+        if (!e.dead && boomT > .08f && new Vector2(boomPos.x - nido.p.x, boomPos.z - nido.p.y).magnitude < 4f) Kill(e, "¡Nido de MG42 destruido!");
         if (e.dead) { Say("Nido de MG42 silenciado"); nido = null; return; }
 
         float ang = 270 + Mathf.Sin(Time.time * .6f) * 50;
         e.x = nido.p.x; e.z = nido.p.y; e.yd = ang;
         e.y = SampleFloorY(nido.p.x, nido.p.y); e.g.position = new Vector3(e.x, e.y, e.z); e.g.rotation = Quaternion.Euler(0, ang, 0);
-        nido.raiz.rotation = Quaternion.Euler(0, ang, 0);
+        (nido.arma != null ? nido.arma : nido.raiz).rotation = Quaternion.Euler(0, ang, 0);
 
         // en sigilo calla hasta que suene la alarma; en la playa dispara siempre
         bool activo = act == 7 || en.Exists(o => !o.dead && o.st);
@@ -5076,3 +5077,386 @@ public partial class OperacionOverlord
     }
 }
 
+// ===== OPERACIONES ESPECIALES: mapas gigantes con alturas (Claude) =====
+public partial class OperacionOverlord
+{
+    static readonly string[] OPS = { "MURO ATLÁNTICO", "FORTALEZA DE LA MONTAÑA", "FÁBRICA DE COHETES V2", "PUEBLO OCUPADO" };
+    class Elev { public int x, z; public float lo, hi, y, dest, t; public Transform o; }
+    class Meta { public string txt; public int x, z; public Meta(string s, int x, int z) { txt = s; this.x = x; this.z = z; } }
+    readonly List<Elev> elevs = new List<Elev>();
+    readonly List<Meta> cola = new List<Meta>();
+    string metaTxt = "";
+    Material[,] muroMat;
+
+    string TxtObj() { return lv > 8 ? metaTxt : ACTOS[(lv - 1) % 8, 2]; }
+
+    void Plat(int x0, int z0, int x1, int z1, float h) { for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) fh[z, x] = h; }
+    // escalera de 3 de ancho que sube hacia +x, peldaños de .4 m
+    void Escalera(int x, int z, float baja, float alta)
+    {
+        int n = Mathf.RoundToInt((alta - baja) / .4f) - 1;
+        for (int i = 0; i < n; i++) Plat(x + i, z, x + i, z + 2, baja + (alta - baja) * (i + 1) / (n + 1));
+    }
+    void Muro(int x, int z, float h, Material m, int tipo) { mp[z, x] = tipo; coverH[z, x] = h; muroMat[z, x] = m; }
+    void Deco(string k, int x, int z) { if (mp[z, x] != 0 || ramp[z, x] != 0) return; mp[z, x] = 9; Prop(worldRoot, k, x, z); Cover(x, z, coverH[z, x]); }
+    void Soldado(float x, float z, bool oficial)
+    {
+        if (difer) { guar.Add(new Vector3(x, oficial ? 1 : 0, z)); return; }
+        Spawn(x, z, oficial); var e = en[en.Count - 1];
+        e.homeX = e.lastX = x; e.homeZ = e.lastZ = z;
+    }
+    // búnker/casa de 9x9: puertas al oeste y este, troneras al norte y sur, guarnición dentro
+    void Bunker(int x0, int z0, Material m)
+    {
+        float b = fh[z0 + 4, x0 + 4];
+        for (int i = 0; i < 9; i++) for (int j = 0; j < 9; j++)
+        {
+            if (i > 0 && i < 8 && j > 0 && j < 8) continue;
+            if ((i == 0 || i == 8) && j >= 3 && j <= 5) continue;
+            bool tronera = (j == 0 || j == 8) && (i == 3 || i == 5);
+            Muro(x0 + i, z0 + j, tronera ? 1.1f : 2.5f, m, tronera ? 9 : 1);
+        }
+        Bx(worldRoot, m, 9, .2f, 9, x0 + 4.5f, b + 2.6f, z0 + 4.5f);
+        Deco("bunk", x0 + 1, z0 + 1); Deco("crate", x0 + 7, z0 + 7); Deco("barrel", x0 + 7, z0 + 1); Deco("med", x0 + 1, z0 + 7);
+        Soldado(x0 + 3.5f, z0 + 2.5f, false); Soldado(x0 + 5.5f, z0 + 6.5f, false);
+        MakePickup(x0 + 4.5f, z0 + 1.5f, true);
+    }
+    void Torre(int x, int z) { float b = fh[z + 2, x + 2]; Plat(x, z, x + 4, z + 4, b + 2.4f); Escalera(x - 5, z + 1, b, b + 2.4f); Soldado(x + 2.5f, z + 2.5f, false); Deco("sand", x + 4, z + 1); Deco("sand", x + 4, z + 3); }
+    void Elevador(int x, int z, float lo, float hi)
+    {
+        Plat(x, z, x + 2, z + 2, lo);
+        var o = Bx(worldRoot, mDK, 2.96f, hi - lo + .2f, 2.96f, x + 1.5f, lo - (hi - lo + .2f) / 2 + .02f, z + 1.5f);
+        elevs.Add(new Elev { x = x, z = z, lo = lo, hi = hi, y = lo, dest = lo, o = o });
+    }
+
+    void MundoGrande(int op)
+    {
+        foreach (Transform c in worldRoot) Destroy(c.gameObject);
+        foreach (var e in en) if (e.g != null) Destroy(e.g.gameObject);
+        foreach (var k in pk) if (k.o != null) Destroy(k.o.gameObject);
+        en.Clear(); pk.Clear(); gates.Clear(); lampPos.Clear(); EnsureThemeMats();
+        N = 96; mp = new int[N, N]; seen = new bool[N, N]; openSky = new bool[N, N]; noProp = new bool[N, N];
+        fh = new float[N, N]; ramp = new int[N, N]; rampLo = new float[N, N]; rampHi = new float[N, N]; coverH = new float[N, N];
+        muroMat = new Material[N, N];
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) openSky[z, x] = true;
+        Material con = sCon.mt, ladr = sBrick.mt, arena = GetSandMat();
+
+        if (op == 0)
+        {
+            foreach (int tx in new[] { 18, 34 })
+            {
+                Plat(tx, 6, tx + 2, 89, -.8f);
+                foreach (int rz in new[] { 24, 48, 72 }) { SetRamp(tx - 1, rz, 2, -.8f, 0); SetRamp(tx + 3, rz, 1, -.8f, 0); }
+                for (int z = 12; z < 88; z += 15) Soldado(tx + 1.5f, z + .5f, false);
+            }
+            Plat(64, 1, 94, 94, 2.4f); Escalera(59, 20, 0, 2.4f); Escalera(59, 72, 0, 2.4f);
+            for (int z = 46; z <= 50; z++) for (int i = 0; i < 4; i++) SetRamp(60 + i, z, 1, i * .6f, (i + 1) * .6f);
+            foreach (int bz in new[] { 16, 40, 70 }) Bunker(44, bz, con);
+            Bunker(72, 20, con); Bunker(72, 66, con);
+            for (int z = 6; z < 90; z += 5) { Deco("hedgehog", 10, z); Deco("dragon", 28, z + 2); Deco("sand", 65, z); }
+            foreach (int cz in new[] { 24, 70 }) { Cy(worldRoot, mDK, .35f, 5, 87, 3.8f, cz + .5f).localRotation = Quaternion.Euler(0, 90, 0); Bx(worldRoot, mOlive, 2, 1.2f, 2, 85.5f, 3, cz + .5f); }
+            cola.Add(new Meta("dinamitar el cañón norte", 83, 70)); cola.Add(new Meta("dinamitar el cañón sur", 83, 24)); cola.Add(new Meta("cortar la radio", 76, 48));
+        }
+        else if (op == 1)
+        {
+            Plat(28, 1, 94, 94, 1.2f); Plat(52, 1, 94, 94, 2.4f);
+            foreach (int sz in new[] { 20, 46, 72 }) { Escalera(26, sz, 0, 1.2f); Escalera(50, sz, 1.2f, 2.4f); }
+            Plat(66, 38, 78, 58, 4.8f); Escalera(61, 39, 2.4f, 4.8f); Elevador(63, 47, 2.4f, 4.8f);
+            Torre(14, 14); Torre(14, 76); Torre(84, 14); Torre(84, 76);
+            Bunker(36, 20, con); Bunker(36, 66, con); Bunker(56, 10, con); Bunker(56, 76, con);
+            for (int z = 38; z <= 58; z += 4) { Deco("sand", 78, z); Deco("flag_axis", 67, z); }
+            for (int i = 0; i < 6; i++) Soldado(68.5f + i % 3 * 3, 42.5f + i / 3 * 11, i == 0);
+            cola.Add(new Meta("robar los códigos", 40, 24)); cola.Add(new Meta("sabotear la radio", 58, 14)); cola.Add(new Meta("fotografiar los planos", 73, 48));
+        }
+        else if (op == 2)
+        {
+            for (int x = 24; x <= 80; x++) { Muro(x, 12, 5, con, 1); Muro(x, 84, 5, con, 1); }
+            for (int z = 13; z < 84; z++) if (z < 46 || z > 50) { Muro(24, z, 5, con, 1); Muro(80, z, 5, con, 1); }
+            Plat(40, 20, 42, 76, 2.4f); Plat(60, 20, 62, 76, 2.4f); Plat(43, 46, 59, 48, 2.4f);
+            Escalera(35, 24, 0, 2.4f); Escalera(35, 70, 0, 2.4f); Elevador(63, 47, 0, 2.4f);
+            foreach (var p in new[] { new Vector2(51, 32), new Vector2(51, 64), new Vector2(72, 30) })
+            {
+                Prim(PrimitiveType.Cylinder, worldRoot, mOlive, new Vector3(p.x, 3, p.y), new Vector3(1.8f, 3, 1.8f));
+                Prim(PrimitiveType.Sphere, worldRoot, mDK, new Vector3(p.x, 6, p.y), new Vector3(1.8f, 2.6f, 1.8f));
+                for (int i = -1; i <= 0; i++) for (int j = -1; j <= 0; j++) Muro((int)p.x + i, (int)p.y + j, .1f, con, 1);
+            }
+            for (int z = 16; z < 82; z += 6) { Deco("barrel", 27, z); Deco("crate", 32, z + 2); Deco("crate", 68, z); Deco("barrel", 77, z + 2); }
+            for (int z = 24; z < 76; z += 10) { Soldado(41.5f, z + .5f, false); Soldado(61.5f, z + 3.5f, false); }
+            Torre(14, 20); Torre(14, 70); Bunker(84, 24, con); Bunker(84, 62, con);
+            cola.Add(new Meta("sabotear el control norte", 41, 66)); cola.Add(new Meta("sabotear el control sur", 61, 28)); cola.Add(new Meta("volar el combustible", 74, 76));
+        }
+        else
+        {
+            foreach (int hx in new[] { 16, 34, 66 }) foreach (int hz in new[] { 12, 36, 62 }) Bunker(hx, hz, ladr);
+            foreach (int rz in new[] { 14, 72 }) { Plat(52, rz, 60, rz + 8, 2.4f); Escalera(47, rz + 3, 0, 2.4f); Soldado(56.5f, rz + 4.5f, false); }
+            Plat(52, 52, 56, 56, 5.2f); Elevador(49, 53, 0, 5.2f);
+            Prim(PrimitiveType.Cube, worldRoot, ladr, new Vector3(54.5f, 8.2f, 54.5f), new Vector3(5.4f, .3f, 5.4f));
+            Deco("fountain", 55, 40);
+            for (int z = 8; z < 90; z += 8) { Deco("lamp_post", 29, z); Deco("tree", 62, z); Deco("bench", 47, z + 3); Deco("sand", 80, z); }
+            Torre(86, 20); Torre(86, 70);
+            cola.Add(new Meta("liberar al contacto", 38, 40)); cola.Add(new Meta("tomar el campanario", 55, 54)); cola.Add(new Meta("capturar las órdenes del comandante", 70, 66));
+            Soldado(70.5f, 64.5f, true);
+        }
+
+        for (int i = 0; i < N; i++) { Muro(i, 0, 6, con, 1); Muro(i, N - 1, 6, con, 1); Muro(0, i, 6, con, 1); Muro(N - 1, i, 6, con, 1); }
+        while (en.Count < 42) { Vector2 p = Free2(14); Soldado(p.x, p.y, R(8) == 0); }
+        for (int i = 0; i < 22; i++) { Vector2 p = Free2(6); MakePickup(p.x, p.y, i % 3 != 0); }
+
+        // geometría en mallas combinadas (pocas llamadas de dibujo)
+        var mbs = new Dictionary<Material, MB>();
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++)
+        {
+            if (muroMat[z, x] == null) continue;
+            float top = fh[z, x] + coverH[z, x];
+            GetMB(mbs, muroMat[z, x]).Box(new Vector3(x + .5f, (top - 1) / 2, z + .5f), new Vector3(1, top + 1, 1));
+        }
+        var suelo = new Material(mFloor) { color = op == 2 ? new Color(.6f, .6f, .62f) : op == 1 ? new Color(.8f, .8f, .85f) : new Color(.75f, .65f, .45f) };
+        garbage.Add(suelo);
+        BuildFloorMesh(mbs, suelo, con, mFw, null);
+        foreach (var kv in mbs)
+        {
+            var ms = kv.Value.Build(); garbage.Add(ms);
+            var go = new GameObject("OpGeo"); go.transform.SetParent(worldRoot, false);
+            go.AddComponent<MeshFilter>().sharedMesh = ms; go.AddComponent<MeshRenderer>().sharedMaterial = kv.Key;
+            go.AddComponent<MeshCollider>().sharedMesh = ms;
+        }
+
+        Px = 2.5f; Pz = N / 2 + .5f; Py = SampleFloorY(Px, Pz); vy = 0; grounded = true; yaw = PI / 2; pit = 0;
+        EXT = new Vector2(N - 2.5f, N / 2 + .5f); float ey = SampleFloorY(EXT.x, EXT.y);
+        Bx(worldRoot, mExit, .15f, 3, .15f, N - 1.1f, ey + 1.5f, EXT.y - .7f); Bx(worldRoot, mExit, .15f, 3, .15f, N - 1.1f, ey + 1.5f, EXT.y + .7f);
+        Bx(worldRoot, mExit, .15f, .15f, 1.55f, N - 1.1f, ey + 3, EXT.y);
+        horizonMat = new Material(suelo); horizonMat.mainTextureScale = Vector2.one * 200;
+        horizon = Prim(PrimitiveType.Quad, worldRoot, horizonMat, new Vector3(N / 2f, -1.05f, N / 2f), new Vector3(400, 400, 1));
+        horizon.localRotation = Quaternion.Euler(90, 0, 0);
+        skyMoon = new GameObject("Luna").AddComponent<Light>(); skyMoon.transform.SetParent(worldRoot, false);
+        skyMoon.type = LightType.Directional; skyMoon.cullingMask = ~(1 << VML); skyMoon.shadows = LightShadows.None;
+        ApplySky(op, false);
+        RenderSettings.fogDensity = .02f; cam.farClipPlane = 130;
+        Bfs();
+    }
+
+    void SiguienteMeta()
+    {
+        var m = cola[0]; cola.RemoveAt(0); metaTxt = m.txt;
+        var t = new GameObject("Objetivo").transform; t.SetParent(dynRoot, false);
+        t.position = new Vector3(m.x + .5f, SampleFloorY(m.x + .5f, m.z + .5f), m.z + .5f);
+        Bx(t, mOlive, .5f, .8f, .5f, 0, .4f, 0); Bx(t, mLamp, .3f, .08f, .22f, 0, .9f, 0);
+        goals.Add(t);
+    }
+
+    void ObjetivosGrandes()
+    {
+        if (owned == null) owned = new bool[NW];
+        foreach (int i in new[] { 0, 1, 3, 4, 6 }) owned[i] = true;
+        gren = Mathf.Max(gren, 4);
+        if (cola.Count > 0) SiguienteMeta();
+        Say("Operación " + OPS[(lv - 9) % 4]);
+    }
+
+    void OperacionTick()
+    {
+        if (goals.Count == 0 && cola.Count > 0) { SiguienteMeta(); EXT = new Vector2(-99, -99); Say("Nuevo objetivo: " + metaTxt); }
+        foreach (var l in elevs)
+        {
+            bool encima = Px >= l.x && Px < l.x + 3 && Pz >= l.z && Pz < l.z + 3 && Mathf.Abs(Py - l.y) < .6f;
+            if (encima)
+            {
+                l.t += Time.deltaTime;
+                if (l.t > .8f && Mathf.Abs(l.y - l.dest) < .01f) { l.dest = l.dest > l.lo ? l.lo : l.hi; l.t = -999; Tono(220, .4f, .3f); }
+            }
+            else
+            {
+                l.t = 0;   // lo llamas acercándote
+                if (new Vector2(Px - l.x - 1.5f, Pz - l.z - 1.5f).magnitude < 4.5f) l.dest = Py > (l.lo + l.hi) / 2 ? l.hi : l.lo;
+            }
+            l.y = Mathf.MoveTowards(l.y, l.dest, 1.4f * Time.deltaTime);
+            for (int z = l.z; z < l.z + 3; z++) for (int x = l.x; x < l.x + 3; x++) fh[z, x] = l.y;
+            var p = l.o.position; p.y = l.y - (l.hi - l.lo + .2f) / 2 + .02f; l.o.position = p;
+        }
+    }
+}
+
+// ===== ARMAS POR CATEGORÍA, MENÚ F5, NIDOS 3D Y MEJORAS A MAPAS ANTIGUOS (Claude) =====
+public partial class OperacionOverlord
+{
+    static readonly string[] CAT_N = { "PISTOLA", "SUBFUSIL", "RIFLE", "CERROJO", "ESPECIAL" };
+    static readonly int[][] CAT_W = { new[] { 1, 5 }, new[] { 0, 3, 6 }, new[] { 7, 10, 9, 8 }, new[] { 4 }, new[] { 2, 11 } };
+    static readonly int[] ORDEN = { 1, 5, 0, 3, 6, 7, 10, 9, 8, 4, 2, 11 };
+    int CatDe(int w) { for (int c = 0; c < 5; c++) if (System.Array.IndexOf(CAT_W[c], w) >= 0) return c; return 0; }
+
+    void CategoriaTecla(int c)
+    {
+        selT = 3f; var l = CAT_W[c]; int ini = CatDe(wp) == c ? System.Array.IndexOf(l, wp) : -1;
+        for (int k = 1; k <= l.Length; k++) { int w = l[(ini + k + l.Length) % l.Length]; if (owned[w]) { SwapBase(w); return; } }
+        Say("No tienes armas de categoría " + CAT_N[c]);
+    }
+
+    // ---------- selector de armas estilo Half-Life: columnas por categoría, la activa se despliega
+    float selT; int selWp = -1;
+    static readonly Color HLC = new Color(1f, .65f, 0f);
+    void Marco(float x, float y, float w, float h, Color c) { Rc(x, y, w, 2, c); Rc(x, y + h - 2, w, 2, c); Rc(x, y, 2, h, c); Rc(x + w - 2, y, 2, h, c); }
+    void BarraCategorias(float gw, float gh)
+    {
+        if (wp != selWp) { if (selWp >= 0) { selT = 3f; Tono(1500, .03f, .12f); } selWp = wp; }
+        if (Event.current.type == EventType.Repaint) selT -= Time.unscaledDeltaTime;
+        if (selT <= 0) return;
+        float a = Mathf.Clamp01(selT * 2f), x = 24, y = 130; int cur = CatDe(wp);
+        for (int c = 0; c < 5; c++)
+        {
+            bool sel = c == cur; float w = sel ? 200 : 34;
+            Rc(x, y, w, 24, new Color(0, 0, 0, .5f * a)); Marco(x, y, w, 24, new Color(HLC.r, HLC.g, HLC.b, (sel ? 1f : .55f) * a));
+            Txt(x + 6, y + 2, w, 20, (c + 1).ToString() + (sel ? "   " + CAT_N[c] : ""), 15, new Color(HLC.r, HLC.g, HLC.b, a), TextAnchor.UpperLeft, false, false);
+            float yy = y + 30;
+            foreach (int wi in CAT_W[c])
+            {
+                if (!owned[wi]) continue;
+                bool es = wi == wp;
+                if (!sel) { Rc(x, yy, w, 16, new Color(0, 0, 0, .4f * a)); Marco(x, yy, w, 16, new Color(HLC.r, HLC.g, HLC.b, .4f * a)); yy += 20; continue; }
+                int mg = es ? mag : AMM[wi, 0], rs = es ? res : AMM[wi, 1];
+                Rc(x, yy, w, 36, es ? new Color(HLC.r, HLC.g, HLC.b, .28f * a) : new Color(0, 0, 0, .45f * a));
+                Marco(x, yy, w, 36, es ? new Color(1f, .85f, .3f, a) : new Color(HLC.r, HLC.g, HLC.b, .5f * a));
+                Txt(x + 8, yy + 3, w - 16, 18, WP[wi].n, 12, new Color(HLC.r, HLC.g, HLC.b, a), TextAnchor.UpperLeft, false, false);
+                Txt(x + 8, yy + 3, w - 16, 18, mg + " / " + rs, 12, new Color(1f, .85f, .3f, a), TextAnchor.UpperRight, false, false);
+                Rc(x + 8, yy + 26, w - 16, 5, new Color(0, 0, 0, .6f * a)); Rc(x + 8, yy + 26, (w - 16) * Mathf.Clamp01(mg / (float)WP[wi].mx), 5, new Color(HLC.r, HLC.g, HLC.b, a));
+                yy += 40;
+            }
+            x += w + 6;
+        }
+    }
+
+    // ---------- menú de ajustes (F5)
+    bool cfgOpen, cfgInit, invY; float fovBase = 72;
+    void SetHq(bool v) { hq = v; QualitySettings.pixelLightCount = hq ? 8 : 3; QualitySettings.antiAliasing = hq ? 2 : 0; }
+    void CfgInit()
+    {
+        cfgInit = true; MOUSE_SENS = PlayerPrefs.GetFloat("ov_sens", .022f); fovBase = PlayerPrefs.GetFloat("ov_fov", 72);
+        AudioListener.volume = PlayerPrefs.GetFloat("ov_vol", 1); invY = PlayerPrefs.GetInt("ov_inv", 0) == 1;
+        dif = Mathf.Clamp(PlayerPrefs.GetInt("ov_dif", 1), 0, 2); if (PlayerPrefs.HasKey("ov_hq")) SetHq(PlayerPrefs.GetInt("ov_hq") == 1);
+    }
+    void CfgGuardar()
+    {
+        PlayerPrefs.SetFloat("ov_sens", MOUSE_SENS); PlayerPrefs.SetFloat("ov_fov", fovBase); PlayerPrefs.SetFloat("ov_vol", AudioListener.volume);
+        PlayerPrefs.SetInt("ov_inv", invY ? 1 : 0); PlayerPrefs.SetInt("ov_dif", dif); PlayerPrefs.SetInt("ov_hq", hq ? 1 : 0); PlayerPrefs.Save();
+    }
+    void AjustesToggle()
+    {
+        if (state != St.Play && state != St.Menu) return;
+        cfgOpen = !cfgOpen;
+        if (state == St.Play) { if (cfgOpen) Free(); else { Lock(); fireT = .25f; } }
+    }
+    int Fila(float x, float y, string et, string val)
+    {
+        Txt(x, y + 5, 250, 26, et, 17, Hx(0xd8c98a), TextAnchor.UpperLeft, true, false);
+        Rc(x + 270, y, 230, 34, new Color(.1f, .11f, .07f, .95f));
+        Txt(x + 270, y + 5, 230, 26, "◄   " + val + "   ►", 16, Color.white, TextAnchor.UpperCenter, true, false);
+        if (GUI.Button(new Rect(x + 270, y, 115, 34), "", GUIStyle.none)) return -1;
+        if (GUI.Button(new Rect(x + 385, y, 115, 34), "", GUIStyle.none)) return 1;
+        return 0;
+    }
+    void AjustesGUI(float gw, float gh)
+    {
+        if (!cfgOpen) return;
+        Rc(0, 0, gw, gh, new Color(0, 0, 0, .82f));
+        float x = gw / 2 - 250, y = 96;
+        Txt(0, 40, gw, 40, "AJUSTES", 34, Hx(0xd8c98a), TextAnchor.UpperCenter, true, false);
+        int d; bool ch = false;
+        d = Fila(x, y, "Sensibilidad", Mathf.RoundToInt(MOUSE_SENS / .022f * 100) + "%"); if (d != 0) { MOUSE_SENS = Mathf.Clamp(MOUSE_SENS + d * .002f, .006f, .06f); ch = true; } y += 44;
+        d = Fila(x, y, "Campo de visión", Mathf.RoundToInt(fovBase).ToString()); if (d != 0) { fovBase = Mathf.Clamp(fovBase + d * 4, 56, 100); ch = true; } y += 44;
+        d = Fila(x, y, "Volumen", Mathf.RoundToInt(AudioListener.volume * 100) + "%"); if (d != 0) { AudioListener.volume = Mathf.Clamp01(AudioListener.volume + d * .1f); ch = true; } y += 44;
+        d = Fila(x, y, "Calidad gráfica", hq ? "ALTA" : "RENDIMIENTO"); if (d != 0) { SetHq(!hq); ch = true; } y += 44;
+        d = Fila(x, y, "Dificultad", DIF_NAME[dif]); if (d != 0) { dif = (dif + 3 + d) % 3; ch = true; } y += 44;
+        d = Fila(x, y, "Invertir ratón (Y)", invY ? "SÍ" : "NO"); if (d != 0) { invY = !invY; ch = true; } y += 44;
+        d = Fila(x, y, "Cielo (exteriores)", skyExterior ? SKY_NAMES[skyType] : "—"); if (d != 0 && skyExterior) ApplySky((skyType + 4 + d) % 4, false); y += 52;
+        if (ch) CfgGuardar();
+        Rc(gw / 2 - 110, y, 220, 38, Hx(0x5a5a2a)); Txt(gw / 2 - 110, y + 7, 220, 26, "CERRAR (F5)", 17, Color.white, TextAnchor.UpperCenter, true, false);
+        if (GUI.Button(new Rect(gw / 2 - 110, y, 220, 38), "", GUIStyle.none)) AjustesToggle();
+    }
+
+    // ---------- nido de MG42 con modelo detallado
+    void CrearNido()
+    {
+        Enemy tirador = en.Find(e => !e.dead && !e.o);
+        if (tirador == null) return;
+        for (int x = N * 2 / 3; x > N / 3; x--)
+            for (int k = 0; k < 14; k++)
+            {
+                int z = N / 2 + (k % 2 == 0 ? k : -k);
+                if (!Libre(x - 1, z - 1, 3, 3) || elevs.Exists(l => x >= l.x - 1 && x <= l.x + 3 && z >= l.z - 1 && z <= l.z + 3)) continue;
+                var r = new GameObject("NidoMG42").transform; r.SetParent(dynRoot, false);
+                r.position = new Vector3(x + .5f, SampleFloorY(x + .5f, z + .5f), z + .5f); r.rotation = Quaternion.Euler(0, 270, 0);
+                nido = new Nido { tirador = tirador, p = new Vector2(x + .5f, z + .5f), raiz = r, arma = ModeloNido(r) };
+                return;
+            }
+    }
+
+    Transform ModeloNido(Transform r)
+    {
+        var bolsa = GetSandMat(); Bx(r, mWD, 2.6f, .08f, 2.6f, 0, .04f, 0);
+        for (int cap = 0; cap < 3; cap++) for (int c = 0; c < 10; c++)
+            {
+                float a = c * 36f + (cap % 2) * 18f, rd = a * Mathf.Deg2Rad;
+                if (cap == 2 && Mathf.Abs(Mathf.DeltaAngle(a, 0)) < 55) continue;   // al frente queda hueco para el cañón
+                Bx(r, bolsa, .76f, .27f, .4f, Mathf.Sin(rd) * 1.15f, .22f + cap * .26f, Mathf.Cos(rd) * 1.15f).localRotation = Quaternion.Euler(0, a, 0);
+            }
+        Bx(r, mCrate, .5f, .38f, .34f, -.7f, .27f, -.55f); Bx(r, mCrate, .5f, .38f, .34f, -.7f, .65f, -.55f); Bx(r, mOlive, .4f, .3f, .3f, .75f, .23f, -.5f);
+        for (int i = 0; i < 4; i++) { Bx(r, GetYellowMat(), .03f, .03f, .08f, -.3f + i * .17f, .1f, .55f - i * .09f); }
+        foreach (int px in new[] { -1, 1 }) foreach (int pz in new[] { -1, 0 }) Bx(r, mWD, .07f, 2.1f, .07f, px * 1.2f, 1.05f, pz * 1.1f);
+        Bx(r, mOlive, 2.7f, .05f, 2.5f, 0, 2.12f, -.45f).localRotation = Quaternion.Euler(6, 0, 0);   // red de camuflaje
+        var arma = new GameObject("MG42").transform; arma.SetParent(r, false); arma.localPosition = Vector3.zero;
+        Limb(arma, mDK, new Vector3(0, 1.0f, .35f), new Vector3(0, .08f, .75f), .03f); Limb(arma, mDK, new Vector3(0, 1.0f, .35f), new Vector3(-.4f, .08f, .05f), .03f); Limb(arma, mDK, new Vector3(0, 1.0f, .35f), new Vector3(.4f, .08f, .05f), .03f);
+        Bx(arma, mDK, .11f, .15f, .62f, 0, 1.06f, .3f); Bx(arma, mWD, .07f, .13f, .3f, 0, 1.0f, -.12f);
+        Cy(arma, mSTL, .05f, .75f, 0, 1.08f, .95f); Cy(arma, mDK, .02f, .3f, 0, 1.08f, 1.45f);
+        for (int i = 0; i < 4; i++) Bx(arma, mFrame, .11f, .012f, .03f, 0, 1.13f, .72f + i * .16f);   // ranuras de refrigeración
+        Bx(arma, mOlive, .14f, .17f, .22f, .15f, .94f, .38f);
+        for (int i = 0; i < 6; i++) Bx(arma, GetYellowMat(), .025f, .035f, .05f, .1f - i * .008f, .98f - i * .025f, .38f + i * .01f);   // cinta de balas
+        return arma;
+    }
+
+    // ---------- mejoras a los mapas exteriores antiguos (búnkeres, torres con ascensor, guarniciones)
+    bool difer; readonly List<Vector3> guar = new List<Vector3>();
+    bool Libre(int x0, int z0, int w, int d)
+    {
+        if (x0 < 2 || z0 < 2 || x0 + w >= N - 2 || z0 + d >= N - 2) return false;
+        float h = fh[z0, x0];
+        for (int z = z0; z < z0 + d; z++) for (int x = x0; x < x0 + w; x++) if (mp[z, x] != 0 || ramp[z, x] != 0 || Mathf.Abs(fh[z, x] - h) > .01f) return false;
+        return true;
+    }
+    bool Intentar(int x, int z, int w, int d, System.Action<int, int> f)
+    {
+        for (int k = 0; k < 9; k++) { int ax = x + (k % 3 - 1) * 9, az = z + (k / 3 - 1) * 10; if (Libre(ax, az, w, d)) { f(ax, az); return true; } }
+        return false;
+    }
+    void MejorasViejas(int style, Material pared)
+    {
+        difer = true;
+        Material con = sCon.mt;
+        Vector2[] bun, tor;
+        if (style == 1) { bun = new[] { new Vector2(60, 12), new Vector2(60, 56), new Vector2(8, 20) }; tor = new[] { new Vector2(70, 30) }; }
+        else if (style == 2) { bun = new[] { new Vector2(62, 18), new Vector2(62, 48), new Vector2(20, 40) }; tor = new[] { new Vector2(70, 34) }; }
+        else if (style == 3) { bun = new[] { new Vector2(68, 12), new Vector2(68, 30) }; tor = new[] { new Vector2(72, 58) }; }
+        else { bun = new[] { new Vector2(64, 8), new Vector2(64, 70), new Vector2(46, 52) }; tor = new[] { new Vector2(72, 38) }; }
+        foreach (var b in bun) Intentar((int)b.x, (int)b.y, 9, 9, (x, z) => Bunker(x, z, style == 3 ? sBrick.mt : con));
+        foreach (var t in tor) Intentar((int)t.x, (int)t.y, 14, 5, (x, z) => TorreAscensor(x + 5, z));
+    }
+    void TorreAscensor(int x, int z)
+    {
+        float b = fh[z + 2, x + 2];
+        Plat(x, z, x + 4, z + 4, b + 2.4f); Elevador(x - 3, z + 1, b, b + 2.4f);
+        Soldado(x + 2.5f, z + 2.5f, false); Soldado(x + 3.5f, z + 1.5f, false); Deco("sand", x + 4, z + 2);
+    }
+    void MurosAMalla(Dictionary<Material, MB> mbs)
+    {
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++)
+        {
+            if (muroMat[z, x] == null) continue;
+            float top = fh[z, x] + coverH[z, x];
+            GetMB(mbs, muroMat[z, x]).Box(new Vector3(x + .5f, (top - 1) / 2, z + .5f), new Vector3(1, top + 1, 1));
+        }
+    }
+    void SoldadosDiferidos()
+    {
+        if (!difer) return; difer = false;
+        foreach (var g in guar) Soldado(g.x, g.z, g.y > 0);
+        guar.Clear();
+    }
+}
