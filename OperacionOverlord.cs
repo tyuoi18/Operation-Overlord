@@ -216,7 +216,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
     // ------------------------------------------------------------------ estado
     bool ok;
     St state = St.Menu;
-    const float CEIL_H = 5.6f;
+    const float CEIL_H = 7.4f;
     int[,] mp; int N; int[,] fd; bool[,] seen;
     float[,] fh, rampLo, rampHi, coverH; int[,] ramp;
     float Px = 1.5f, Py = 0f, Pz = 1.5f, vy = 0f, yaw = PI / 2, pit = 0;
@@ -289,6 +289,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         // cámaras
         var cg = new GameObject("MainCam"); camT = cg.transform;
         cam = cg.AddComponent<Camera>(); cam.nearClipPlane = .05f; cam.farClipPlane = 60; cam.fieldOfView = 72;
+        cam.allowMSAA = true; cam.allowHDR = true;
         cam.clearFlags = CameraClearFlags.SolidColor; cam.cullingMask = ~(1 << VML); cg.AddComponent<AudioListener>();
         var wg = new GameObject("WeaponCam"); wg.transform.SetParent(camT, false);
         wcam = wg.AddComponent<Camera>(); wcam.nearClipPlane = .01f; wcam.farClipPlane = 6; wcam.fieldOfView = 48;
@@ -303,7 +304,9 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         }
         var mg = new GameObject("MuzzleLight"); mfLight = mg.AddComponent<Light>(); mfLight.type = LightType.Point; mfLight.color = Hx(0xffb050); mfLight.range = 9; mfLight.intensity = 0;
         var dg = new GameObject("VMLight"); dg.transform.SetParent(wg.transform, false); dg.transform.localRotation = Quaternion.LookRotation(new Vector3(-.4f, -.8f, .5f));
-        var dl = dg.AddComponent<Light>(); dl.type = LightType.Directional; dl.color = Hx(0xfff0d0); dl.intensity = 1.1f; dl.cullingMask = 1 << VML;
+        var dl = dg.AddComponent<Light>(); dl.type = LightType.Directional; dl.color = Hx(0xfff0d0); dl.intensity = 1.15f; dl.cullingMask = 1 << VML;
+        var rg = new GameObject("VMRimLight"); rg.transform.SetParent(wg.transform, false); rg.transform.localRotation = Quaternion.LookRotation(new Vector3(.6f, .3f, -.7f));
+        var rl = rg.AddComponent<Light>(); rl.type = LightType.Directional; rl.color = Hx(0x88b4e8); rl.intensity = .55f; rl.cullingMask = 1 << VML;
 
         // audio
         aud = cg.AddComponent<AudioSource>(); aud.playOnAwake = false; aud.spatialBlend = 0;
@@ -673,7 +676,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         if (dynRoot != null) Destroy(dynRoot.gameObject);
         worldRoot = new GameObject("World").transform; dynRoot = new GameObject("Dynamic").transform;
         var propRoot = new GameObject("Props").transform; propRoot.SetParent(worldRoot, false);
-        en.Clear(); pk.Clear(); lampPos.Clear(); flagsWave.Clear();
+        en.Clear(); pk.Clear(); lampPos.Clear(); flagsWave.Clear(); elevs.Clear();
 
         EnsureThemeMats();
         Sector S = SEC[(lv - 1) % 4]; int lp = (lv - 1) / 4;
@@ -695,75 +698,101 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
 
         if (layout == 1)
         {
-            // ACTO 2 / HOTEL NORMANDÍA (Forma en U): Gran Lobby con recepción y alfombra roja + 2 alas de habitaciones + suite del comandante
+            // ACTO 2 / HOTEL NORMANDÍA (3 Pisos: Lobby + Jardín Central + Suites + Ático + Elevador)
             var lobby = AddRoom(16, 4, 46, 18, 0, false);
             var wingW1 = AddRoom(4, 20, 15, 34, 1, false);
             var wingW2 = AddRoom(4, 38, 15, 52, 4, false);
             var wingE1 = AddRoom(47, 20, 58, 34, 1, false);
             var wingE2 = AddRoom(47, 38, 58, 52, 2, false);
-            var park = AddRoom(18, 20, 44, 39, 5, false);   // [Claude :)] el jardin va antes: la salida debe quedar en la ULTIMA sala
+            var park = AddRoom(18, 20, 44, 39, 5, false);
             var suiteN = AddRoom(18, 42, 44, 56, 3, true);
             Carve(zt, 8, 12, 16, 22); Carve(zt, 46, 12, 54, 22);
             Carve(zt, 8, 34, 11, 38); Carve(zt, 51, 34, 54, 38);
             Carve(zt, 15, 29, 22, 31); Carve(zt, 40, 29, 47, 31);
-            Carve(zt, 15, 48, 18, 50); Carve(zt, 44, 43, 47, 45);   // [Claude :)] ya no abre justo donde esta la puerta verde de salida
-            Carve(zt, 29, 39, 33, 42);
-            // Entresuelo elevado al fondo del lobby con doble rampa
-            for (int y = 14; y <= 18; y++) for (int x = 22; x <= 40; x++) fh[y, x] = 1.4f;
-            foreach (int rx in new[] { 23, 39 }) { ramp[13, rx] = 3; rampLo[13, rx] = 0; rampHi[13, rx] = 1.4f; fh[13, rx] = .7f; }
-            // Parque / Jardín Interior A Cielo Abierto en el centro del Hotel Normandía
-            Carve(zt, 29, 18, 33, 21);
+            Carve(zt, 15, 48, 18, 50); Carve(zt, 44, 43, 47, 45);
+            Carve(zt, 29, 39, 33, 42); Carve(zt, 29, 18, 33, 21);
+
+            // Piso 2 (+2.4m): Balcón Mezzanine en Lobby y Ala Oeste, con escalera monumental
+            Plat(18, 5, 25, 11, 2.4f); Escalera(26, 6, 0f, 2.4f);
+            Plat(6, 22, 13, 28, 2.4f); Escalera(6, 29, 0f, 2.4f);
+            // Piso 3 (+4.8m): Ático del Comandante junto a la suite norte
+            Plat(20, 44, 28, 51, 4.8f); Escalera(29, 45, 2.4f, 4.8f);
+            Plat(29, 44, 35, 51, 2.4f); Escalera(36, 45, 0f, 2.4f);
+            // Elevador del Hotel (3 pisos: Lobby -> Mezzanine -> Ático)
+            ElevadorMulti(38, 6, new[] { 0f, 2.4f, 4.8f }, new[] { "P1 · Lobby", "P2 · Suites", "P3 · Ático" });
+
+            // Jardín central del hotel a cielo abierto
             for (int y = 20; y <= 39; y++) for (int x = 18; x <= 44; x++) openSky[y, x] = true;
-            // [Claude :)] la fila 18 del entresuelo cortaba el paso lobby->jardin (escalon de 1,4 m sin rampa): se deja a nivel
-            for (int x = 22; x <= 40; x++) fh[18, x] = 0f;
             Prop(propRoot, "reception", 31, 10); mp[10, 31] = 9;
             Prop(propRoot, "fountain", 31, 30); mp[30, 31] = 9;
             foreach (int tx in new[] { 22, 40 }) foreach (int tz in new[] { 24, 35 }) { Prop(propRoot, "tree", tx, tz); mp[tz, tx] = 9; }
             foreach (int bx in new[] { 27, 35 }) { Prop(propRoot, "bench", bx, 26); mp[26, bx] = 9; Prop(propRoot, "bench", bx, 34); mp[34, bx] = 9; }
             Prop(propRoot, "lamp_post", 25, 22); mp[22, 25] = 9; Prop(propRoot, "lamp_post", 37, 37); mp[37, 37] = 9;
             foreach (int px in new[] { 20, 42 }) foreach (int pz in new[] { 8, 15 }) { Prop(propRoot, "pillar", px, pz); mp[pz, px] = 9; }
+            // Mobiliario de hotel en habitaciones (camas y mesas)
+            Prop(propRoot, "bed", 7, 42); mp[42, 7] = 9; Prop(propRoot, "bed", 12, 48); mp[48, 12] = 9;
+            Prop(propRoot, "dining", 52, 25); mp[25, 52] = 9; Prop(propRoot, "dining", 52, 44); mp[44, 52] = 9;
         }
         else if (layout == 2)
         {
-            // ACTO 3 / ESTACIÓN SUBTERRÁNEA DE CAEN (Forma diagonal en S, sin cuadrícula)
+            // ACTO 3 / METRO DE CAEN (Vías hundidas con vagón de tren, andenes, pasarela superior y elevador)
             var ent = AddRoom(4, 4, 16, 16, 0, false);
-            var platW = AddRoom(12, 18, 30, 30, 2, false);
-            var hub = AddRoom(26, 26, 42, 42, 3, false);
-            var platE = AddRoom(36, 40, 52, 54, 5, false);
+            var platW = AddRoom(12, 18, 34, 32, 2, false);
+            var hub = AddRoom(28, 26, 46, 44, 3, false);
+            var platE = AddRoom(38, 40, 54, 54, 5, false);
             var sideN = AddRoom(10, 42, 22, 54, 4, false);
             var sideS = AddRoom(42, 10, 54, 22, 1, false);
-            var vault = AddRoom(46, 48, 59, 59, 3, true);   // [Claude :)] antes la salida caia en sideS, a mitad de mapa
-            Carve(zt, 9, 16, 16, 22); Carve(zt, 22, 28, 26, 34);
+            var vault = AddRoom(46, 48, 59, 59, 3, true);
+            Carve(zt, 9, 16, 16, 22); Carve(zt, 24, 28, 28, 34);
             Carve(zt, 38, 36, 44, 42); Carve(zt, 50, 52, 54, 56);
-            Carve(zt, 15, 30, 18, 42); Carve(zt, 42, 18, 46, 26);
-            // Andén elevado (+1.1m) y foso de vías (-0.65m) en la estación
-            for (int x = 14; x <= 28; x++) for (int y = 21; y <= 24; y++) fh[y, x] = -.65f;
-            for (int x = 14; x <= 28; x++) for (int y = 26; y <= 29; y++) fh[y, x] = 1.1f;
-            ramp[25, 16] = 3; rampLo[25, 16] = 0; rampHi[25, 16] = 1.1f; fh[25, 16] = .55f;
-            ramp[20, 20] = 4; rampLo[20, 20] = -.65f; rampHi[20, 20] = 0; fh[20, 20] = -.32f;
+            Carve(zt, 15, 32, 18, 42); Carve(zt, 42, 18, 46, 26);
+
+            // Foso de vías (-0.75m) con rieles 3D, durmientes y Vagón de Metro estacionado
+            for (int x = 14; x <= 32; x++) for (int y = 21; y <= 24; y++) fh[y, x] = -.75f;
+            ramp[20, 18] = 4; rampLo[20, 18] = -.75f; rampHi[20, 18] = 0f; fh[20, 18] = -.38f;
+            ConstruirVagonMetro(propRoot, 23f, -.75f, 23f);
+
+            // Piso 2 (+2.4m): Pasarela superior sobre el andén + Piso 3 (+4.8m): Sala de Control
+            Plat(14, 27, 26, 31, 2.4f); Escalera(27, 28, 0f, 2.4f);
+            Plat(32, 34, 42, 42, 2.4f); Escalera(30, 36, 0f, 2.4f);
+            Plat(34, 36, 40, 41, 4.8f); Escalera(28, 37, 2.4f, 4.8f);
+            ElevadorMulti(42, 28, new[] { 0f, 2.4f, 4.8f }, new[] { "P1 · Andén", "P2 · Pasarela", "P3 · Control" });
+
+            // Taquillas, bancos de estación y faroles
+            Prop(propRoot, "reception", 10, 10); mp[10, 10] = 9;
+            foreach (int bx in new[] { 18, 28 }) { Prop(propRoot, "bench", bx, 26); mp[26, bx] = 9; }
+            Prop(propRoot, "lamp_post", 16, 26); mp[26, 16] = 9; Prop(propRoot, "lamp_post", 44, 46); mp[46, 44] = 9;
         }
         else if (layout == 0)
         {
-            // ACTO 5 / GRAN HANGAR FERROVIARIO EN T (Nave gigante abierta sin pasillos de cuadrícula)
+            // ACTO 5 / EL DEPÓSITO DE MUNICIONES (Nave de carga con vagón blindado, pasarelas +2.4m, puente grúa +4.8m y montacargas)
             var entry = AddRoom(4, 24, 14, 38, 0, false);
             var mainBay = AddRoom(15, 18, 54, 44, 2, false);
             var northOf = AddRoom(24, 46, 42, 58, 3, false);
             var southBoiler = AddRoom(18, 4, 38, 16, 5, false);
             var eastLoad = AddRoom(50, 24, 60, 40, 3, true);
             Carve(zt, 14, 29, 16, 33); Carve(zt, 31, 44, 35, 46); Carve(zt, 26, 16, 30, 18); Carve(zt, 49, 29, 51, 35);
-            // Foso de inspección central y plataforma de grúa elevada
-            for (int x = 22; x <= 44; x++) for (int y = 29; y <= 32; y++) fh[y, x] = -.7f;
-            ramp[30, 21] = 2; rampLo[30, 21] = -.7f; rampHi[30, 21] = 0; fh[30, 21] = -.35f;
-            ramp[30, 45] = 1; rampLo[30, 45] = -.7f; rampHi[30, 45] = 0; fh[30, 45] = -.35f;
-            for (int x = 24; x <= 42; x++) for (int y = 20; y <= 24; y++) fh[y, x] = 1.3f;
-            ramp[22, 23] = 1; rampLo[22, 23] = 0; rampHi[22, 23] = 1.3f; fh[22, 23] = .65f;
-            // Tragaluz bombardeado / patio ferroviario sin techo en el centro del hangar
-            for (int y = 24; y <= 38; y++) for (int x = 26; x <= 44; x++) openSky[y, x] = true;
+
+            // Foso de vías de carga y plataforma lateral
+            for (int x = 20; x <= 46; x++) for (int y = 29; y <= 32; y++) fh[y, x] = -.7f;
+            ramp[30, 19] = 2; rampLo[30, 19] = -.7f; rampHi[30, 19] = 0f; fh[30, 19] = -.35f;
+            ramp[30, 47] = 1; rampLo[30, 47] = -.7f; rampHi[30, 47] = 0f; fh[30, 47] = -.35f;
+            ConstruirVagonCarga(propRoot, 33f, -.7f, 31f);
+
+            // Piso 2 (+2.4m): Pasarela de municiones + Piso 3 (+4.8m): Puente Grúa
+            Plat(20, 19, 36, 24, 2.4f); Escalera(37, 20, 0f, 2.4f);
+            Plat(22, 39, 38, 43, 2.4f); Escalera(39, 40, 0f, 2.4f);
+            Plat(24, 20, 32, 23, 4.8f); Escalera(18, 20, 2.4f, 4.8f);
+            ElevadorMulti(44, 20, new[] { 0f, 2.4f, 4.8f }, new[] { "P1 · Almacén", "P2 · Pasarela", "P3 · Grúa" });
+
+            // Tragaluz bombardeado en el techo del depósito
+            for (int y = 26; y <= 36; y++) for (int x = 28; x <= 42; x++) openSky[y, x] = true;
             Prop(propRoot, "flag_axis", 35, 36); mp[36, 35] = 9;
+            foreach (int cx in new[] { 18, 48 }) foreach (int cz in new[] { 22, 38 }) { Prop(propRoot, "crate", cx, cz); mp[cz, cx] = 9; }
         }
         else
         {
-            // ACTO 7 / CHÂTEAU DE MERVILLE (Mansión en Cruz Asimétrica con Salón de Banquetes y Torreón)
+            // ACTO 7 / CHÂTEAU DE MERVILLE (Gran Salón de Banquetes, Claustro Jardín, Galería +2.4m, Torreón +4.8m y Elevador)
             var gate = AddRoom(4, 24, 14, 34, 0, false);
             var greatHall = AddRoom(18, 18, 40, 40, 1, false);
             var libraryN = AddRoom(22, 43, 36, 56, 3, false);
@@ -772,15 +801,22 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
             var towerE = AddRoom(44, 22, 57, 38, 3, true);
             Carve(zt, 14, 27, 18, 31); Carve(zt, 27, 40, 31, 43); Carve(zt, 27, 15, 31, 18);
             Carve(zt, 18, 46, 22, 50); Carve(zt, 40, 28, 44, 32);
-            // Torreón elevado y mesa de banquetes
-            for (int x = 47; x <= 56; x++) for (int y = 25; y <= 35; y++) fh[y, x] = 1.6f;
-            for (int y = 28; y <= 32; y++) { ramp[y, 46] = 1; rampLo[y, 46] = 0; rampHi[y, 46] = 1.6f; fh[y, 46] = .8f; }
-            // Claustro y jardín aristocrático sin techo en el patio central del Château
-            for (int y = 22; y <= 36; y++) for (int x = 22; x <= 36; x++) openSky[y, x] = true;
+
+            // Piso 2 (+2.4m): Galería de madera del Gran Salón + Torreón nivel 2 y nivel 3 (+4.8m)
+            Plat(19, 19, 26, 24, 2.4f); Escalera(27, 19, 0f, 2.4f);
+            Plat(46, 24, 54, 35, 2.4f); Escalera(45, 24, 0f, 2.4f);
+            Plat(48, 27, 55, 33, 4.8f); Escalera(46, 32, 2.4f, 4.8f);
+            ElevadorMulti(45, 35, new[] { 0f, 2.4f, 4.8f }, new[] { "P1 · Gran Salón", "P2 · Galería", "P3 · Torreón" });
+
+            // Claustro jardín aristocrático a cielo abierto
+            for (int y = 24; y <= 35; y++) for (int x = 24; x <= 35; x++) openSky[y, x] = true;
             Prop(propRoot, "fountain", 29, 29); mp[29, 29] = 9;
-            foreach (int tx in new[] { 24, 34 }) foreach (int tz in new[] { 24, 34 }) { Prop(propRoot, "tree", tx, tz); mp[tz, tx] = 9; }
-            Prop(propRoot, "lamp_post", 29, 23); mp[23, 29] = 9; Prop(propRoot, "lamp_post", 29, 35); mp[35, 29] = 9;
+            foreach (int tx in new[] { 25, 33 }) foreach (int tz in new[] { 25, 33 }) { Prop(propRoot, "tree", tx, tz); mp[tz, tx] = 9; }
+            Prop(propRoot, "lamp_post", 29, 24); mp[24, 29] = 9; Prop(propRoot, "lamp_post", 29, 34); mp[34, 29] = 9;
             foreach (int px in new[] { 20, 38 }) foreach (int pz in new[] { 20, 38 }) { Prop(propRoot, "pillar", px, pz); mp[pz, px] = 9; }
+            // Mesas de banquete en el Gran Salón y camas en aposentos
+            foreach (int dx in new[] { 24, 34 }) { Prop(propRoot, "dining", dx, 20); mp[20, dx] = 9; Prop(propRoot, "dining", dx, 38); mp[38, dx] = 9; }
+            Prop(propRoot, "bed", 11, 46); mp[46, 11] = 9; Prop(propRoot, "radio", 28, 49); mp[49, 28] = 9;
         }
         EnsureConnected(rm[0].cx, rm[0].cy, zt);
 
@@ -1087,30 +1123,42 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         else if (k == "higgins")
         {
             ch = 1.15f;
-            Bx(g, mOlive, 1.85f, .55f, 3.6f, 0, .28f, 0);
-            Bx(g, mOlive, .16f, .72f, 3.4f, -.85f, .68f, 0);
-            Bx(g, mOlive, .16f, .72f, 3.4f, .85f, .68f, 0);
-            Bx(g, mSTL, 1.6f, .12f, 1.25f, 0, .16f, 2.25f).localRotation = Quaternion.Euler(14, 0, 0); // rampa caída en la arena
-            Bx(g, mWD, 1.5f, .08f, 2.6f, 0, .56f, -.2f);
-            Bx(g, mDK, .55f, .45f, .65f, 0, .82f, -1.35f); // puesto de timonel
+            Bx(g, mOlive, 1.88f, .55f, 3.65f, 0, .28f, 0);
+            Bx(g, mSTL, 1.94f, .12f, 3.68f, 0, .98f, 0); // borda metálica
+            Bx(g, mOlive, .16f, .76f, 3.4f, -.86f, .68f, 0);
+            Bx(g, mOlive, .16f, .76f, 3.4f, .86f, .68f, 0);
+            Bx(g, mSTL, 1.6f, .12f, 1.3f, 0, .14f, 2.28f).localRotation = Quaternion.Euler(14, 0, 0); // rampa caída
+            for (int r = -2; r <= 2; r++) Bx(g, mDK, 1.45f, .04f, .06f, 0, .22f - r * .02f, 1.95f + r * .22f); // peldaños rampa
+            Bx(g, mWD, 1.52f, .08f, 2.65f, 0, .56f, -.2f); // cubierta madera
+            Bx(g, mDK, .6f, .52f, .68f, 0, .86f, -1.35f); // puesto de timonel
+            Cy(g, mSTL, .18f, .04f, 0, 1.05f, -1.02f).localRotation = Quaternion.Euler(70, 0, 0); // timón
+            Cy(g, mDK, .025f, .55f, -.72f, 1.18f, -1.1f).localRotation = Quaternion.Euler(65, 0, 0); // montaje Breda/Browning
+            Cy(g, mDK, .025f, .55f, .72f, 1.18f, -1.1f).localRotation = Quaternion.Euler(65, 0, 0);
+            Bx(g, GetRingMat(), .28f, .28f, .06f, -.96f, .68f, -.6f); // salvavidas rojo
         }
         else if (k == "radar")
         {
             ch = 1.5f;
-            Bx(g, sCon.mt, 1.0f, .85f, 1.0f, 0, .425f, 0);
+            Bx(g, sCon.mt, 1.1f, .85f, 1.1f, 0, .425f, 0);
+            Bx(g, mExit, .24f, .18f, .04f, 0, .55f, .56f); // pantalla radar verde
             Cy(g, mSTL, .14f, 1.4f, 0, 1.45f, 0).localRotation = Quaternion.identity;
-            var dish = Bx(g, mSTL, 1.5f, 1.15f, .12f, 0, 2.35f, 0);
+            for (int i = -1; i <= 1; i += 2) Limb(g, mDK, new Vector3(i * .35f, .85f, 0), new Vector3(0, 1.95f, 0), .04f);
+            var dish = Bx(g, mSTL, 1.65f, 1.25f, .12f, 0, 2.38f, 0);
             dish.localRotation = Quaternion.Euler(-22, 25, 0);
-            Cy(g, mDK, .025f, .7f, -.18f, 2.48f, .35f).localRotation = Quaternion.Euler(70, 0, 0);
+            for (int r = -1; r <= 1; r++) Bx(g, mDK, 1.68f, .04f, .14f, 0, 2.38f + r * .38f, 0).localRotation = Quaternion.Euler(-22, 25, 0);
+            Cy(g, mDK, .03f, .78f, -.18f, 2.48f, .38f).localRotation = Quaternion.Euler(70, 0, 0);
         }
         else if (k == "searchlight")
         {
             ch = 1.2f;
-            Bx(g, mDK, .75f, .25f, .75f, 0, .125f, 0);
-            Cy(g, mSTL, .08f, .95f, 0, .65f, 0).localRotation = Quaternion.identity;
-            var drum = Cy(g, mOlive, .36f, .55f, 0, 1.22f, 0);
+            Bx(g, mDK, .82f, .25f, .82f, 0, .125f, 0);
+            Limb(g, mSTL, new Vector3(-.28f, .25f, 0), new Vector3(-.28f, 1.18f, 0), .035f);
+            Limb(g, mSTL, new Vector3(.28f, .25f, 0), new Vector3(.28f, 1.18f, 0), .035f);
+            var drum = Cy(g, mOlive, .38f, .58f, 0, 1.22f, 0);
             drum.localRotation = Quaternion.Euler(55, 0, 0);
-            Bx(g, mLamp, .52f, .52f, .06f, 0, 1.38f, .24f).localRotation = Quaternion.Euler(-35, 0, 0);
+            Bx(g, mLamp, .54f, .54f, .06f, 0, 1.39f, .25f).localRotation = Quaternion.Euler(-35, 0, 0);
+            Bx(g, mSTL, .58f, .04f, .04f, 0, 1.39f, .29f).localRotation = Quaternion.Euler(-35, 0, 0);
+            Bx(g, mSTL, .04f, .58f, .04f, 0, 1.39f, .29f).localRotation = Quaternion.Euler(-35, 0, 0);
         }
         else if (k == "reception")
         {
@@ -1462,8 +1510,32 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
     void MakePickup(float x, float z, bool ammo)
     {
         var o = new GameObject(ammo ? "Municion" : "Botiquin").transform; o.SetParent(dynRoot, false);
-        if (ammo) { Bx(o, GetAmmoMat(), .4f, .22f, .28f, 0, .11f, 0); Bx(o, GetYellowMat(), .3f, .03f, .08f, 0, .23f, 0); }
-        else { Bx(o, GetBedMat(), .34f, .2f, .26f, 0, .1f, 0); Bx(o, GetRingMat(), .05f, .01f, .18f, 0, .205f, 0); Bx(o, GetRingMat(), .18f, .01f, .05f, 0, .205f, 0); }
+        if (ammo)
+        {
+            // Caja metálica de munición con refuerzos, asa, cierre y balas 3D de latón
+            Bx(o, GetAmmoMat(), .44f, .22f, .30f, 0, .11f, 0);
+            Bx(o, mSTL, .46f, .035f, .32f, 0, .20f, 0);
+            Bx(o, mDK, .08f, .06f, .03f, 0, .15f, .155f);
+            Bx(o, GetYellowMat(), .34f, .04f, .02f, 0, .11f, .152f);
+            for (int b = -2; b <= 2; b++)
+            {
+                Cy(o, sBuck, .016f, .08f, b * .055f, .24f, 0).localRotation = Quaternion.identity;
+                Cy(o, mSTL, .012f, .03f, b * .055f, .29f, 0).localRotation = Quaternion.identity;
+            }
+        }
+        else
+        {
+            // Maletín médico 3D con tapa biselada, asa, cierres metálicos y cruz roja en relieve
+            Bx(o, GetBedMat(), .38f, .18f, .28f, 0, .09f, 0);
+            Bx(o, GetBedMat(), .36f, .05f, .26f, 0, .195f, 0);
+            Bx(o, mSTL, .12f, .025f, .03f, 0, .23f, 0);
+            Bx(o, mSTL, .04f, .04f, .02f, -.11f, .14f, .145f);
+            Bx(o, mSTL, .04f, .04f, .02f, .11f, .14f, .145f);
+            Bx(o, GetRingMat(), .055f, .018f, .18f, 0, .222f, 0);
+            Bx(o, GetRingMat(), .18f, .018f, .055f, 0, .222f, 0);
+            Bx(o, GetRingMat(), .045f, .10f, .018f, 0, .10f, .145f);
+            Bx(o, GetRingMat(), .10f, .045f, .018f, 0, .10f, .145f);
+        }
         float py0 = SampleFloorY(x, z); o.position = new Vector3(x, py0 + .35f, z); pk.Add(new Pickup { x = x, y = py0, z = z, ammo = ammo, o = o });
     }
     Material mAmmo, mYellow;
@@ -1738,7 +1810,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
 
     // ================================================================== LÓGICA
     void Say(string t) { msg = t; msgT = 2.6f; }
-    void Lock() { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+    void Lock() { if (EsMovil()) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } else { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } }
     void Free() { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
     void Show(string t, string x, string b, System.Action fn) { Free(); cardT = t; cardX = x; cardB = b; cardAct = fn; }
 
@@ -1763,6 +1835,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
     void Damage(int n)
     {
         if (cheatGod) return;   // IDDQD
+        if (playerTurret != null && n > 0) n = Mathf.Max(1, Mathf.RoundToInt(n * .65f));   // escudo blindado de la torreta
         if (n > 0) n = Mathf.Max(1, Mathf.RoundToInt(n * DIF_DMG[dif]));   // [Claude :)] dificultad (F6)
         hp -= n; hurt = .5f; Sfx(.14f, .45f, 300);
         if (hp <= 0)
@@ -1775,19 +1848,26 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
     void Tick(float dt)
     {
         TT += dt; campaignT += dt;
-        bool locked = Cursor.lockState == CursorLockMode.Locked;
-        if (locked)
+        bool movil = EsMovil();
+        if (movil) TouchTick(dt);
+        bool locked = movil ? !Paused() : (Cursor.lockState == CursorLockMode.Locked);
+        if (locked && !movil)
         {
             float k = MOUSE_SENS * (1 - ads * .5f), mx = Input.GetAxisRaw("Mouse X"), my = Input.GetAxisRaw("Mouse Y");
             yaw += mx * k; pit = Mathf.Clamp(pit + my * k * (invY ? -1 : 1), -1.3f, 1.3f); sx -= mx * 10; sy += my * 10;
         }
-        else if (Input.GetMouseButtonDown(0)) Lock();
-        bool down = Input.GetMouseButton(0) && locked; adsOn = Input.GetMouseButton(1) && locked;
+        else if (!movil && Input.GetMouseButtonDown(0)) Lock();
+        bool down = movil ? touchFire : (Input.GetMouseButton(0) && locked);
+        adsOn = movil ? touchAds : (Input.GetMouseButton(1) && locked);
         ExtraTick(dt);
 
-        float sp = (Input.GetKey(KeyCode.LeftShift) ? 4.4f : 2.9f) * dt * (1 - ads * .4f);
-        float f = ((Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) ? 1 : 0) - ((Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) ? 1 : 0);
-        float s = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0), l = Mathf.Sqrt(f * f + s * s); if (l < .0001f) l = 1;
+        if (playerTurret == null)
+        {
+        bool mSprint = movil ? (joyVec.magnitude > .85f) : Input.GetKey(KeyCode.LeftShift);
+        float sp = (mSprint ? 4.4f : 2.9f) * dt * (1 - ads * .4f);
+        float f = movil ? joyVec.y : (((Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) ? 1 : 0) - ((Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) ? 1 : 0));
+        float s = movil ? joyVec.x : ((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0));
+        float l = Mathf.Sqrt(f * f + s * s); if (l < .0001f) l = 1; else if (movil && l < 1f) l = 1f;
         yaw += ((Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0)) * 2.2f * dt;
         float fx = Mathf.Sin(yaw), fz = Mathf.Cos(yaw), rx = Mathf.Cos(yaw), rz = -Mathf.Sin(yaw);
         float mvx = (fx * f + rx * s) / l * sp, mvz = (fz * f + rz * s) / l * sp;
@@ -1798,7 +1878,7 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         float curGround = GroundHeightUnder(Px, Pz, Py, .28f);
         if (Py <= curGround + .04f && vy <= .1f) { grounded = true; coyoteT = .12f; }
         else { grounded = false; coyoteT = Mathf.Max(0, coyoteT - dt); }
-        if (locked && Input.GetKeyDown(KeyCode.Space)) jumpBufT = .12f;
+        if (locked && (Input.GetKeyDown(KeyCode.Space) || touchJump)) { jumpBufT = .12f; touchJump = false; }
         else jumpBufT = Mathf.Max(0, jumpBufT - dt);
         if (jumpBufT > 0 && (grounded || coyoteT > 0))
         {
@@ -1823,7 +1903,8 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
         fireT -= dt; rec = Mathf.Max(0, rec - dt * 7); flT -= dt; sw = Mathf.Max(0, sw - dt); hurt = Mathf.Max(0, hurt - dt); hitT -= dt; msgT -= dt; trT -= dt;
         ads += ((adsOn ? 1 : 0) - ads) * Mathf.Min(1, dt * 11);
         WeaponDef W = WP[wp];
-        if (Input.GetKeyDown(KeyCode.R) && rel <= 0 && mag < W.mx && res > 0) rel = W.rl;
+        if ((Input.GetKeyDown(KeyCode.R) || touchReload) && rel <= 0 && mag < W.mx && res > 0) { rel = W.rl; touchReload = false; }
+        touchReload = false;
         if (rel > 0) { rel -= dt; if (rel <= 0) { rel = 0; int k = Mathf.Min(W.mx - mag, res); mag += k; res -= k; } }
         else if (mag == 0 && res > 0) rel = W.rl;
         bool trg = down; if (!trg) held = false;
@@ -1833,6 +1914,8 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
             foreach (var e in en) if (Mathf.Sqrt((e.x - Px) * (e.x - Px) + (e.z - Pz) * (e.z - Pz)) < 14) e.st = true;
         }
         else if (trg && fireT <= 0 && mag == 0 && res == 0 && rel <= 0) { fireT = .5f; Say("¡Sin munición!"); }
+        }
+        else { rec = Mathf.Max(0, rec - dt * 7); flT = Mathf.Max(0, flT - dt); hurt = Mathf.Max(0, hurt - dt); hitT -= dt; msgT -= dt; trT -= dt; ads += ((adsOn ? 1 : 0) - ads) * Mathf.Min(1, dt * 11); }
 
         bfsT -= dt; if (bfsT <= 0) { Bfs(); bfsT = .25f; }
 
@@ -1978,12 +2061,25 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
     void FrameView(float dt)
     {
         float k = 1 - ads, by = Mathf.Abs(Mathf.Cos(bob)) * .05f * (1 - ads * .8f);
-        camT.position = new Vector3(Px, Py + 1.65f + by - landDip, Pz);
-        camT.rotation = Quaternion.Euler(-pit * RD, yaw * RD, Mathf.Sin(bob) * .006f * RD);
-        cam.fieldOfView = fovBase - ads * ZOOM[wp];
+        if (state != St.Play && playerTurret != null) { playerTurret.playerUsing = false; playerTurret = null; }
+        if (playerTurret != null)
+        {
+            Vector3 tfwd = Quaternion.Euler(-playerTurret.pitch * RD, playerTurret.yaw * RD, 0) * Vector3.forward;
+            camT.position = playerTurret.pos + Vector3.up * 1.48f - tfwd * .45f + Vector3.up * (.02f * rec);
+            camT.rotation = Quaternion.Euler(-playerTurret.pitch * RD, playerTurret.yaw * RD, 0);
+            cam.fieldOfView = fovBase - ads * 22f;
+        }
+        else
+        {
+            camT.position = new Vector3(Px, Py + 1.65f + by - landDip, Pz);
+            camT.rotation = Quaternion.Euler(-pit * RD, yaw * RD, Mathf.Sin(bob) * .006f * RD);
+            float sprintBoost = (run > .5f && ads < .1f) ? 4.5f : 0f;
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fovBase - ads * ZOOM[wp] + sprintBoost, Mathf.Min(1f, dt * 10f));
+        }
         WeaponDef W = WP[wp];
         float lw = (rel > 0 ? Mathf.Sin(Mathf.Min(1, rel / W.rl) * PI) * .22f : 0) + sw * .5f;
-        for (int i = 0; i < GN.Length; i++) GN[i].gameObject.SetActive(wp == i);
+        vmRoot.gameObject.SetActive(playerTurret == null);
+        for (int i = 0; i < GN.Length; i++) GN[i].gameObject.SetActive(playerTurret == null && wp == i);
         sx += (0 - sx) * Mathf.Min(1, dt * 8); sy += (0 - sy) * Mathf.Min(1, dt * 8);
         vmRoot.localPosition = new Vector3(.17f - .17f * ads + Mathf.Sin(bob) * .012f * k + sx * .0003f,
             -.2f * k + W.ay * ads - Mathf.Abs(Mathf.Cos(bob)) * .01f * k - lw + sy * .0003f,
@@ -2008,6 +2104,8 @@ new WeaponDef("BREN MK II", 30, .11f, 42, true, .02f, 3.2f, 1.9f, 1000f, -.075f,
                 for (int j = 0; j < 4; j++) if (d2 < bd[j]) { float td = bd[j]; int ti = bi[j]; bd[j] = d2; bi[j] = c; d2 = td; c = ti; if (c < 0) break; }
             }
             for (int j = 0; j < 4; j++) { lampL[j].enabled = bi[j] >= 0; if (bi[j] >= 0) { lampL[j].range = 14f; lampL[j].transform.position = new Vector3(lampPos[bi[j]].x, lampPos[bi[j]].y - .35f, lampPos[bi[j]].z); } }
+            lampL[0].shadows = hq ? LightShadows.Soft : LightShadows.None;
+            lampL[0].shadowStrength = .45f;
         }
     }
 
@@ -2168,7 +2266,7 @@ public partial class OperacionOverlord
 
     void ExtraInit()
     {
-        QualitySettings.pixelLightCount = 8; QualitySettings.antiAliasing = 2; QualitySettings.vSyncCount = 1;
+        QualitySettings.pixelLightCount = 8; QualitySettings.antiAliasing = 4; QualitySettings.vSyncCount = 1;
         for (int i = 2; i < NW; i++)
         {
             var g = new GameObject("Gun" + i).transform; g.SetParent(vmRoot, false); g.gameObject.layer = VML; GN[i] = g;
@@ -2187,6 +2285,7 @@ public partial class OperacionOverlord
         var em = ps.emission; em.enabled = false; var sh = ps.shape; sh.enabled = false;
         ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = MatSprite(tFlash, Color.white);
         ps.Play();
+        InitPulidoVisual();
     }
 
     void Burst(Vector3 pos, Color c, int n, float speed, float size, float life)
@@ -2292,12 +2391,15 @@ public partial class OperacionOverlord
 
     void ExtraTick(float dt)
     {
-        if (!Input.GetKey(KeyCode.F3) && !Input.GetKey(KeyCode.F4))
+        if (playerTurret == null && !Input.GetKey(KeyCode.F3) && !Input.GetKey(KeyCode.F4))
         {
             for (int i = 0; i < 5; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) CategoriaTecla(i);   // 1-5 = categoría; repetir = siguiente arma
             if (Input.GetKeyDown(KeyCode.Q))
                 for (int k = 1; k < NW; k++) { int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k) % NW]; if (owned[j]) { SwapBase(j); break; } }
         }
+        TorretasTick(dt);
+        PulidoTick(dt);
+        CieloVivoTick(dt);
         for (int i = rockets.Count - 1; i >= 0; i--)
         {
             var rk = rockets[i];
@@ -2335,8 +2437,9 @@ public partial class OperacionOverlord
             {
                 int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k * (wheel < 0 ? 1 : NW - 1)) % NW]; if (owned[j]) { SwapBase(j); break; }
             }
-        if (Input.GetKeyDown(KeyCode.G) && gren > 0)
+        if ((Input.GetKeyDown(KeyCode.G) || touchGren) && gren > 0)
         {
+            touchGren = false;
             gren--;
             var t = Prim(PrimitiveType.Sphere, dynRoot, mOlive, camT.position + camT.forward * .2f, Vector3.one * .12f);
             t.gameObject.layer = 2; t.gameObject.AddComponent<SphereCollider>();
@@ -2385,6 +2488,12 @@ public partial class OperacionOverlord
 
     bool Paused()
     {
+        if (EsMovil())
+        {
+            paused = cfgOpen;
+            Time.timeScale = paused ? 0 : 1;
+            return paused;
+        }
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P)) Free();
         else if (paused && !cfgOpen && Input.GetMouseButtonDown(0)) { Lock(); fireT = .25f; }
         paused = Cursor.lockState != CursorLockMode.Locked;
@@ -2863,7 +2972,7 @@ public partial class OperacionOverlord
         {
             if (new Vector2(Px - goals[i].position.x, Pz - goals[i].position.z).magnitude > 1.5f || Mathf.Abs(Py - goals[i].position.y) > 1.8f) continue;
             prompt = "E · " + TxtObj();
-            if (!Input.GetKeyDown(KeyCode.E)) continue;
+            if (!Input.GetKeyDown(KeyCode.E) && !touchInteract) continue;
             var gr = GetSfx("GRAB"); if (gr != null) PlayClip(gr, .65f); Destroy(goals[i].gameObject); goals.RemoveAt(i);
             if (lv <= 8 && act == 2) { owned[3] = true; Say("Colette te entrega un Sten silenciado (4)"); }
             if (lv <= 8 && act == 4) { owned[2] = true; Say("Carga colocada. Hallaste una escopeta (3)"); }
@@ -3330,6 +3439,8 @@ public partial class OperacionOverlord
             foreach (var c0 in new[] { new Vector2(24, 24), new Vector2(40, 50), new Vector2(52, 26) })
                 for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++)
                     if (dx * dx + dz * dz <= 9) fh[(int)c0.y + dz, (int)c0.x + dx] = -.6f;
+            // Torre de antena de radio alemana (Acto: Silencio de Radio)
+            TorreRadio3D(64f, 2.0f, 40f);
         }
         else if (style == 3) // Acto 5: Gran Aldea del Orne + Plaza Parque + 6 Casas con Azoteas (80x80)
         {
@@ -3997,13 +4108,13 @@ public partial class OperacionOverlord
         float u = Time.unscaledDeltaTime;
         calm.volume = Mathf.MoveTowards(calm.volume, alert ? 0 : .3f, u * .5f);
         combat.volume = Mathf.MoveTowards(combat.volume, alert && state == St.Play ? .3f : 0, u * .5f);
-        if (Input.GetKeyDown(KeyCode.M)) calm.mute = combat.mute = !calm.mute;
+        if (Input.GetKeyDown(KeyCode.M) || touchMute) { calm.mute = combat.mute = !calm.mute; touchMute = false; }
 
         if (state != St.Play || paused) { lastX = Px; lastZ = Pz; lastHp = hp; lastKills = kills; return; }
         float dt = Time.deltaTime;
 
         // agacharse (C / Ctrl) y deslizarse (corriendo + agacharse); el salto 3D usa Espacio
-        bool c = Input.GetKey(KeyCode.C) || Input.GetKey(KeyCode.LeftControl);
+        bool c = Input.GetKey(KeyCode.C) || Input.GetKey(KeyCode.LeftControl) || touchCrouch;
         Vector2 fwd = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
         if (c && !slideHeld && Input.GetKey(KeyCode.LeftShift) && grounded) { slide = .55f; slideDir = fwd; Sfx(.5f, .35f, 700); }
         slideHeld = c;
@@ -4052,7 +4163,10 @@ public partial class OperacionOverlord
         }
         if (popT > 0) Txt(0, 400, w, 30, "BAJA  ·  " + kills, 22, new Color(1, .8f, .3f, popT), TextAnchor.UpperCenter, true, false);
         if (mag <= WP[wp].mx / 4 && rel <= 0) Txt(0, 480, w, 26, res > 0 ? "RECARGA (R)" : "SIN RESERVA", 17, Hx(0xff6a50), TextAnchor.UpperCenter, true, false);
-        Txt(24, 142, 600, 22, "ESPACIO saltar · C agacharse · Shift+C deslizarse · M música", 12, Hx(0xc9c3ad), TextAnchor.UpperLeft, true, false);
+        if (!EsMovil()) Txt(24, 142, 600, 22, "ESPACIO saltar · C agacharse · L linterna · F torreta · M música", 12, Hx(0xc9c3ad), TextAnchor.UpperLeft, true, false);
+        TorretaGUI(w);
+        ElevadorGUI(w);
+        MovilGUI(w, 720f);
     }
 }
 
@@ -4152,7 +4266,7 @@ public partial class OperacionOverlord
         if (recalentado && calor < .4f) { recalentado = false; Say("Silenciador frío"); }
 
         // MP40: culata plegable (X). Al correr se pliega sola
-        if (wp == 0 && Input.GetKeyDown(KeyCode.X) && ocupada <= 0)
+        if (wp == 0 && (Input.GetKeyDown(KeyCode.X) || touchStock) && ocupada <= 0)
         {
             culataAbierta = !culataAbierta; ocupada = .5f; Tono(500, .06f, .4f);
             Say(culataAbierta ? "Culata desplegada: más control" : "Culata plegada");
@@ -4174,7 +4288,7 @@ public partial class OperacionOverlord
 
         // Sten: desatascar (cambiar el cargador también sirve)
         if (wp == 3 && rel > 0) atascada = false;
-        if (wp == 3 && atascada && Input.GetKeyDown(KeyCode.T)) { atascada = false; ocupada = .9f; Tono(450, .1f, .4f); }
+        if (wp == 3 && atascada && (Input.GetKeyDown(KeyCode.T) || touchUnjam)) { touchUnjam = false; atascada = false; ocupada = .9f; Tono(450, .1f, .4f); }
 
         // corredera o cerrojo
         if (ocupada > 0)
@@ -4422,14 +4536,19 @@ public partial class OperacionOverlord
         var go = new GameObject("AO"); go.transform.SetParent(worldRoot, false);
         go.AddComponent<MeshFilter>().sharedMesh = ms; go.AddComponent<MeshRenderer>().sharedMaterial = gfxAO;
         if (interior) foreach (var l in lampPos)
+        {
             gfxHalos.Add(Prim(PrimitiveType.Quad, worldRoot, gfxHalo, new Vector3(l.x, l.y - .22f, l.z), Vector3.one * .9f));
+            var cone = Prim(PrimitiveType.Quad, worldRoot, gfxHalo, new Vector3(l.x, l.y - 1.15f, l.z), new Vector3(1.9f, 2.2f, 1f));
+            cone.name = "VolCone";
+            gfxHalos.Add(cone);
+        }
     }
 
     void Graficos()
     {
         if (gfxAO == null) GfxInit();
         if (worldRoot != gfxWorld) GfxMundo();
-        foreach (var h in gfxHalos) if (h) { h.gameObject.SetActive(hq); h.rotation = camT.rotation; }
+        foreach (var h in gfxHalos) if (h) { h.gameObject.SetActive(hq); if (h.name == "VolCone") { Vector3 toCam = camT.position - h.position; toCam.y = 0; if (toCam.sqrMagnitude > .001f) h.rotation = Quaternion.LookRotation(-toCam); } else h.rotation = camT.rotation; }
         foreach (var e in en)
         {
             Transform s;
@@ -4624,8 +4743,15 @@ public partial class OperacionOverlord
         if (rutaSaves == null)
         {
             string d = "";
-            try { d = System.IO.Path.GetDirectoryName(AquiScript()); } catch { }
-            if (string.IsNullOrEmpty(d) || !System.IO.Directory.Exists(d)) d = Application.dataPath;
+            if (Application.isEditor)
+            {
+                try { d = System.IO.Path.GetDirectoryName(AquiScript()); } catch { }
+                if (string.IsNullOrEmpty(d) || !System.IO.Directory.Exists(d)) d = Application.dataPath;
+            }
+            else
+            {
+                d = Application.persistentDataPath;
+            }
             rutaSaves = System.IO.Path.Combine(d, "Saves");
         }
         return rutaSaves;
@@ -5081,7 +5207,7 @@ public partial class OperacionOverlord
 public partial class OperacionOverlord
 {
     static readonly string[] OPS = { "MURO ATLÁNTICO", "FORTALEZA DE LA MONTAÑA", "FÁBRICA DE COHETES V2", "PUEBLO OCUPADO" };
-    class Elev { public int x, z; public float lo, hi, y, dest, t; public Transform o; }
+    class Elev { public int x, z, pisoDest; public float lo, hi, y, dest, t; public float[] pisos; public string[] nombres; public Transform o; }
     class Meta { public string txt; public int x, z; public Meta(string s, int x, int z) { txt = s; this.x = x; this.z = z; } }
     readonly List<Elev> elevs = new List<Elev>();
     readonly List<Meta> cola = new List<Meta>();
@@ -5256,20 +5382,45 @@ public partial class OperacionOverlord
     void OperacionTick()
     {
         if (goals.Count == 0 && cola.Count > 0) { SiguienteMeta(); EXT = new Vector2(-99, -99); Say("Nuevo objetivo: " + metaTxt); }
+        elevActivo = null;
         foreach (var l in elevs)
         {
-            bool encima = Px >= l.x && Px < l.x + 3 && Pz >= l.z && Pz < l.z + 3 && Mathf.Abs(Py - l.y) < .6f;
+            bool encima = Px >= l.x && Px < l.x + 3 && Pz >= l.z && Pz < l.z + 3 && Mathf.Abs(Py - l.y) < .75f;
             if (encima)
             {
-                l.t += Time.deltaTime;
-                if (l.t > .8f && Mathf.Abs(l.y - l.dest) < .01f) { l.dest = l.dest > l.lo ? l.lo : l.hi; l.t = -999; Tono(220, .4f, .3f); }
+                elevActivo = l;
+                if (Input.GetKeyDown(KeyCode.E) || touchInteract)
+                {
+                    touchInteract = false;
+                    if (l.pisos != null && l.pisos.Length > 0)
+                    {
+                        l.pisoDest = (l.pisoDest + 1) % l.pisos.Length;
+                        l.dest = l.pisos[l.pisoDest];
+                        Tono(260 + l.pisoDest * 60, .25f, .35f);
+                        Say("Elevador -> " + (l.nombres != null && l.pisoDest < l.nombres.Length ? l.nombres[l.pisoDest] : "Piso " + (l.pisoDest + 1)));
+                    }
+                    else
+                    {
+                        l.dest = l.dest > l.lo ? l.lo : l.hi;
+                        Tono(220, .3f, .3f);
+                    }
+                }
             }
             else
             {
-                l.t = 0;   // lo llamas acercándote
-                if (new Vector2(Px - l.x - 1.5f, Pz - l.z - 1.5f).magnitude < 4.5f) l.dest = Py > (l.lo + l.hi) / 2 ? l.hi : l.lo;
+                l.t = 0;
+                if (new Vector2(Px - l.x - 1.5f, Pz - l.z - 1.5f).magnitude < 4.2f)
+                {
+                    if (l.pisos != null && l.pisos.Length > 0)
+                    {
+                        int best = 0; float bd = 999f;
+                        for (int i = 0; i < l.pisos.Length; i++) { float dd = Mathf.Abs(Py - l.pisos[i]); if (dd < bd) { bd = dd; best = i; } }
+                        l.pisoDest = best; l.dest = l.pisos[best];
+                    }
+                    else l.dest = Py > (l.lo + l.hi) / 2 ? l.hi : l.lo;
+                }
             }
-            l.y = Mathf.MoveTowards(l.y, l.dest, 1.4f * Time.deltaTime);
+            l.y = Mathf.MoveTowards(l.y, l.dest, 2.0f * Time.deltaTime);
             for (int z = l.z; z < l.z + 3; z++) for (int x = l.x; x < l.x + 3; x++) fh[z, x] = l.y;
             var p = l.o.position; p.y = l.y - (l.hi - l.lo + .2f) / 2 + .02f; l.o.position = p;
         }
@@ -5326,17 +5477,19 @@ public partial class OperacionOverlord
 
     // ---------- menú de ajustes (F5)
     bool cfgOpen, cfgInit, invY; float fovBase = 72;
-    void SetHq(bool v) { hq = v; QualitySettings.pixelLightCount = hq ? 8 : 3; QualitySettings.antiAliasing = hq ? 2 : 0; }
+    void SetHq(bool v) { hq = v; QualitySettings.pixelLightCount = hq ? 8 : 3; QualitySettings.antiAliasing = hq ? 4 : 2; if (skyMoon != null) skyMoon.shadows = hq ? LightShadows.Soft : LightShadows.None; }
     void CfgInit()
     {
         cfgInit = true; MOUSE_SENS = PlayerPrefs.GetFloat("ov_sens", .022f); fovBase = PlayerPrefs.GetFloat("ov_fov", 72);
         AudioListener.volume = PlayerPrefs.GetFloat("ov_vol", 1); invY = PlayerPrefs.GetInt("ov_inv", 0) == 1;
         dif = Mathf.Clamp(PlayerPrefs.GetInt("ov_dif", 1), 0, 2); if (PlayerPrefs.HasKey("ov_hq")) SetHq(PlayerPrefs.GetInt("ov_hq") == 1);
+        postFxOn = PlayerPrefs.GetInt("ov_postfx", 1) == 1;
+        ctrlMode = Mathf.Clamp(PlayerPrefs.GetInt("ov_ctrl", 0), 0, 2);
     }
     void CfgGuardar()
     {
         PlayerPrefs.SetFloat("ov_sens", MOUSE_SENS); PlayerPrefs.SetFloat("ov_fov", fovBase); PlayerPrefs.SetFloat("ov_vol", AudioListener.volume);
-        PlayerPrefs.SetInt("ov_inv", invY ? 1 : 0); PlayerPrefs.SetInt("ov_dif", dif); PlayerPrefs.SetInt("ov_hq", hq ? 1 : 0); PlayerPrefs.Save();
+        PlayerPrefs.SetInt("ov_inv", invY ? 1 : 0); PlayerPrefs.SetInt("ov_dif", dif); PlayerPrefs.SetInt("ov_hq", hq ? 1 : 0); PlayerPrefs.SetInt("ov_postfx", postFxOn ? 1 : 0); PlayerPrefs.SetInt("ov_ctrl", ctrlMode); PlayerPrefs.Save();
     }
     void AjustesToggle()
     {
@@ -5366,8 +5519,25 @@ public partial class OperacionOverlord
         d = Fila(x, y, "Calidad gráfica", hq ? "ALTA" : "RENDIMIENTO"); if (d != 0) { SetHq(!hq); ch = true; } y += 44;
         d = Fila(x, y, "Dificultad", DIF_NAME[dif]); if (d != 0) { dif = (dif + 3 + d) % 3; ch = true; } y += 44;
         d = Fila(x, y, "Invertir ratón (Y)", invY ? "SÍ" : "NO"); if (d != 0) { invY = !invY; ch = true; } y += 44;
-        d = Fila(x, y, "Cielo (exteriores)", skyExterior ? SKY_NAMES[skyType] : "—"); if (d != 0 && skyExterior) ApplySky((skyType + 4 + d) % 4, false); y += 52;
+        d = Fila(x, y, "Cielo (exteriores)", skyExterior ? SKY_NAMES[skyType] : "—"); if (d != 0 && skyExterior) ApplySky((skyType + 4 + d) % 4, false); y += 44;
+        d = Fila(x, y, "Post-procesado", postFxOn ? "ACTIVADO" : "DESACTIVADO"); if (d != 0) { postFxOn = !postFxOn; ch = true; } y += 44;
+        d = Fila(x, y, "Controles", CTRL_NAMES[ctrlMode]); if (d != 0) { ctrlMode = (ctrlMode + 3 + d) % 3; ch = true; if (state == St.Play && !cfgOpen) Lock(); } y += 48;
         if (ch) CfgGuardar();
+        if (state == St.Play)
+        {
+            RefrescarSaves();
+            Txt(x, y, 500, 22, "PARTIDA (Ranura 1-4): Guardar o Cargar", 14, Hx(0xd8c98a), TextAnchor.UpperCenter, true, false); y += 24;
+            for (int si = 0; si < 4; si++)
+            {
+                float sx0 = x + si * 126;
+                Rc(sx0, y, 120, 26, Hx(0x284a22)); Txt(sx0, y + 4, 120, 20, "GUARDAR " + (si + 1), 12, Color.white, TextAnchor.UpperCenter, true, false);
+                if (GUI.Button(new Rect(sx0, y, 120, 26), "", GUIStyle.none)) { Guardar(si); AjustesToggle(); }
+                Rc(sx0, y + 29, 120, 26, hayGuardado[si] ? Hx(0x4a3e1c) : new Color(.15f, .15f, .12f, .6f));
+                Txt(sx0, y + 33, 120, 20, hayGuardado[si] ? "CARGAR " + (si + 1) : "VACÍA", 12, hayGuardado[si] ? Hx(0xffd24a) : Hx(0x777766), TextAnchor.UpperCenter, true, false);
+                if (hayGuardado[si] && GUI.Button(new Rect(sx0, y + 29, 120, 26), "", GUIStyle.none)) { Cargar(si); AjustesToggle(); }
+            }
+            y += 66;
+        }
         Rc(gw / 2 - 110, y, 220, 38, Hx(0x5a5a2a)); Txt(gw / 2 - 110, y + 7, 220, 26, "CERRAR (F5)", 17, Color.white, TextAnchor.UpperCenter, true, false);
         if (GUI.Button(new Rect(gw / 2 - 110, y, 220, 38), "", GUIStyle.none)) AjustesToggle();
     }
@@ -5458,5 +5628,1281 @@ public partial class OperacionOverlord
         if (!difer) return; difer = false;
         foreach (var g in guar) Soldado(g.x, g.z, g.y > 0);
         guar.Clear();
+    }
+}
+
+
+// ===== POST-PROCESADO NÍTIDO EN RESOLUCIÓN NATIVA (SIN PIXELACIÓN / MANTIENE MSAA) =====
+public class OverlordPostFX : MonoBehaviour
+{
+    public OperacionOverlord g;
+    Material fxMat;
+    float thunderPulse;
+
+    void EnsureMat()
+    {
+        if (fxMat != null) return;
+        Shader sh = Shader.Find("Sprites/Default");
+        if (sh != null)
+        {
+            fxMat = new Material(sh);
+            fxMat.hideFlags = HideFlags.HideAndDontSave;
+            fxMat.mainTexture = Texture2D.whiteTexture;
+            fxMat.color = Color.white;
+        }
+    }
+
+    public void TriggerThunder() { thunderPulse = 1f; }
+
+    void Update()
+    {
+        if (thunderPulse > 0) thunderPulse = Mathf.Max(0f, thunderPulse - Time.deltaTime * 3.5f);
+    }
+
+    void OnPostRender()
+    {
+        if (g == null || !g.PostFxEnabled()) return;
+        EnsureMat();
+        if (fxMat == null) return;
+
+        fxMat.SetPass(0);
+        GL.PushMatrix();
+        GL.LoadOrtho();
+
+        // 1. Tinte atmosférico suave en resolución nativa (sin reescalar ni pixelar el framebuffer)
+        Color grade = g.PostColorTint(thunderPulse);
+        if (grade.a > 0.002f)
+        {
+            GL.Begin(GL.QUADS);
+            GL.Color(grade);
+            GL.Vertex3(0, 0, 0); GL.Vertex3(1, 0, 0); GL.Vertex3(1, 1, 0); GL.Vertex3(0, 1, 0);
+            GL.End();
+        }
+
+        // 2. Viñeta cinematográfica suave interpolada por vértices (8 triángulos alrededor del centro)
+        float vigAlpha = g.PostVigAlpha();
+        Color centerC = new Color(0, 0, 0, 0);
+        Color edgeC = new Color(0, 0, 0, vigAlpha);
+        GL.Begin(GL.TRIANGLES);
+        Vector2[] ring = {
+            new Vector2(0, 0), new Vector2(.5f, 0), new Vector2(1, 0),
+            new Vector2(1, .5f), new Vector2(1, 1), new Vector2(.5f, 1),
+            new Vector2(0, 1), new Vector2(0, .5f)
+        };
+        for (int i = 0; i < 8; i++)
+        {
+            Vector2 a = ring[i], b = ring[(i + 1) % 8];
+            GL.Color(centerC); GL.Vertex3(.5f, .5f, 0);
+            GL.Color(edgeC); GL.Vertex3(a.x, a.y, 0);
+            GL.Color(edgeC); GL.Vertex3(b.x, b.y, 0);
+        }
+        GL.End();
+
+        GL.PopMatrix();
+    }
+}
+
+// ===== TORRETA DUAL-USE (ENEMIGOS + JUGADOR) + ILUMINACIÓN DINÁMICA + PULIDO FINAL =====
+public partial class OperacionOverlord
+{
+    class Torreta
+    {
+        public Vector3 pos;
+        public float baseYaw, yaw, pitch, calor, fireT, burstT, muzzleT, coolT;
+        public int burstLeft;
+        public bool recalentada, playerUsing;
+        public Enemy operador;
+        public Transform raiz, giro, canon, flash, heatRing;
+        public Renderer heatRend;
+    }
+
+    readonly List<Torreta> torretas = new List<Torreta>();
+    Torreta playerTurret;
+    Transform torretaWorld;
+    MaterialPropertyBlock heatMpb;
+
+    // Pulido visual, post-procesado y luces dinámicas
+    bool postFxOn = true;
+    OverlordPostFX postFx;
+    Light torchLight;
+    bool torchOn;
+    Light[] fxLights = new Light[3];
+    float weatherT;
+
+    public bool PostFxEnabled() { return postFxOn && ok; }
+
+    public float PostVigAlpha()
+    {
+        float v = .28f;
+        if (ads > .1f) v += ads * .14f;
+        if (hp > 0 && hp < 35) v += (1f - hp / 35f) * .18f;
+        return Mathf.Clamp(v, .15f, .55f);
+    }
+
+    public float PostBloomAmount()
+    {
+        float b = hq ? .18f : .10f;
+        if (boomT > 0) b += .18f;
+        if (flT > 0) b += .07f;
+        if (playerTurret != null && playerTurret.muzzleT > 0) b += .10f;
+        return Mathf.Clamp(b, .06f, .42f);
+    }
+
+    public Color PostColorTint(float thunder)
+    {
+        Color c = horizon
+            ? (skyType == 1 ? new Color(.14f, .2f, .28f, .09f) : (skyType == 3 ? new Color(.55f, .32f, .16f, .07f) : new Color(.08f, .14f, .26f, .08f)))
+            : new Color(.28f, .22f, .12f, .06f);
+        if (hurt > 0) c = Color.Lerp(c, new Color(.75f, .05f, .04f, .28f), Mathf.Clamp01(hurt * 1.4f));
+        if (hp > 0 && hp < 30 && state == St.Play)
+        {
+            float pulse = .5f + .5f * Mathf.Sin(TT * 5.5f);
+            c = Color.Lerp(c, new Color(.65f, .04f, .04f, .22f), pulse * (1f - hp / 30f));
+        }
+        if (boomT > 0) c = Color.Lerp(c, new Color(1f, .78f, .42f, .22f), Mathf.Clamp01(boomT * 4f));
+        if (thunder > 0.05f || skyFlashT > 0.05f) c = Color.Lerp(c, new Color(.8f, .9f, 1f, .26f), Mathf.Max(thunder, skyFlashT));
+        return c;
+    }
+
+    void InitPulidoVisual()
+    {
+        heatMpb = new MaterialPropertyBlock();
+        if (cam != null && postFx == null)
+        {
+            postFx = cam.gameObject.AddComponent<OverlordPostFX>();
+            postFx.g = this;
+        }
+        if (camT != null && torchLight == null)
+        {
+            var tg = new GameObject("LinternaTactica");
+            tg.transform.SetParent(camT, false);
+            tg.transform.localPosition = new Vector3(.12f, -.08f, .15f);
+            torchLight = tg.AddComponent<Light>();
+            torchLight.type = LightType.Spot;
+            torchLight.color = Hx(0xfff0cc);
+            torchLight.spotAngle = 52f;
+            torchLight.range = 24f;
+            torchLight.intensity = 2.2f;
+            torchLight.cullingMask = ~(1 << VML);
+            torchLight.enabled = false;
+        }
+        for (int i = 0; i < fxLights.Length; i++)
+        {
+            if (fxLights[i] != null) continue;
+            var lg = new GameObject("FxLight" + i);
+            var l = lg.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = Hx(0xffa640);
+            l.range = 12f;
+            l.intensity = 0f;
+            l.cullingMask = ~(1 << VML);
+            fxLights[i] = l;
+        }
+        if (skyMoon != null) skyMoon.shadows = hq ? LightShadows.Soft : LightShadows.None;
+    }
+
+    void PulidoTick(float dt)
+    {
+        if ((Input.GetKeyDown(KeyCode.L) || touchTorch) && torchLight != null)
+        {
+            torchOn = !torchOn;
+            torchLight.enabled = torchOn;
+            Tono(torchOn ? 920 : 620, .04f, .35f);
+            Say(torchOn ? "Linterna táctica encendida" : "Linterna apagada");
+        }
+
+        // Luces dinámicas para explosiones, cohetes, granadas y torretas disparando
+        int li = 0;
+        if (boomT > 0 && li < fxLights.Length)
+        {
+            var l = fxLights[li++];
+            l.transform.position = boomPos + Vector3.up * .4f;
+            l.color = Hx(0xff8c28);
+            l.range = 18f;
+            l.intensity = Mathf.Clamp01(boomT * 5f) * 4.5f;
+        }
+        for (int i = 0; i < rockets.Count && li < fxLights.Length; i++)
+        {
+            if (rockets[i].t == null) continue;
+            var l = fxLights[li++];
+            l.transform.position = rockets[i].t.position;
+            l.color = Hx(0xffb444);
+            l.range = 10f;
+            l.intensity = 2.6f;
+        }
+        for (int i = 0; i < torretas.Count && li < fxLights.Length; i++)
+        {
+            if (torretas[i].muzzleT <= 0) continue;
+            var l = fxLights[li++];
+            Vector3 fwd = Quaternion.Euler(-torretas[i].pitch * RD, torretas[i].yaw * RD, 0) * Vector3.forward;
+            l.transform.position = torretas[i].pos + Vector3.up * 1.3f + fwd * 1.1f;
+            l.color = Hx(0xffc255);
+            l.range = 13f;
+            l.intensity = 3.2f;
+        }
+        for (int i = li; i < fxLights.Length; i++) if (fxLights[i] != null) fxLights[i].intensity = 0f;
+
+        // Lluvia en tormenta o chispas/brasas nocturnas en exteriores
+        if (hq && horizon && ps != null)
+        {
+            weatherT -= dt;
+            if (weatherT <= 0)
+            {
+                weatherT = skyType == 1 ? .02f : .12f;
+                if (skyType == 1)
+                {
+                    for (int r = 0; r < 5; r++)
+                        ps.Emit(new ParticleSystem.EmitParams
+                        {
+                            position = new Vector3(Px + RF(-9f, 9f), Py + RF(5f, 8.5f), Pz + RF(-9f, 9f)),
+                            velocity = new Vector3(-1.4f, -15f, .6f),
+                            startColor = new Color(.68f, .78f, .92f, .42f),
+                            startSize = .035f,
+                            startLifetime = .55f
+                        }, 1);
+                }
+                else if (skyType == 0 || skyType == 2)
+                {
+                    ps.Emit(new ParticleSystem.EmitParams
+                    {
+                        position = new Vector3(Px + RF(-10f, 10f), Py + RF(.3f, 2.6f), Pz + RF(-10f, 10f)),
+                        velocity = new Vector3(RF(-.3f, .3f), RF(.4f, 1.1f), RF(-.3f, .3f)),
+                        startColor = new Color(1f, .52f, .16f, .55f),
+                        startSize = .045f,
+                        startLifetime = 1.8f
+                    }, 1);
+                }
+            }
+        }
+    }
+
+    void CrearTorretas()
+    {
+        torretaWorld = worldRoot;
+        torretas.Clear();
+        playerTurret = null;
+
+        // Reflejos sutiles en suelos húmedos o de mármol
+        if (mFloor != null) mFloor.SetFloat("_Glossiness", (horizon && skyType == 1) ? .68f : .35f);
+        if (sTile != null && sTile.mt != null) sTile.mt.SetFloat("_Glossiness", .62f);
+
+        int meta = lv > 8 ? 2 : (horizon ? 2 : 1);
+        int creadas = 0;
+        for (int intento = 0; intento < 80 && creadas < meta; intento++)
+        {
+            int x = R(N - 6) + 3, z = R(N - 6) + 3;
+            if (!Libre(x - 1, z - 1, 3, 3)) continue;
+            if (elevs.Exists(l => x >= l.x - 1 && x <= l.x + 3 && z >= l.z - 1 && z <= l.z + 3)) continue;
+            if (new Vector2(x + .5f - Px, z + .5f - Pz).magnitude < 7f) continue;
+            if (new Vector2(x + .5f - EXT.x, z + .5f - EXT.y).magnitude < 5f) continue;
+            bool cercaOtra = false;
+            foreach (var ot in torretas) if (new Vector2(ot.pos.x - (x + .5f), ot.pos.z - (z + .5f)).magnitude < 12f) cercaOtra = true;
+            if (cercaOtra) continue;
+
+            float y = SampleFloorY(x + .5f, z + .5f);
+            float face = Mathf.Atan2(Px - (x + .5f), Pz - (z + .5f));
+            var t = ConstruirTorreta(new Vector3(x + .5f, y, z + .5f), face);
+            torretas.Add(t);
+            if (noProp != null && x >= 0 && z >= 0 && x < N && z < N) noProp[z, x] = true;
+
+            // El primer enemigo cercano libre puede empezar operando la primera torreta
+            if (creadas == 0)
+            {
+                Enemy mejor = null; float md = 18f;
+                foreach (var e in en)
+                {
+                    if (e.dead || e.o) continue;
+                    if (nido != null && nido.tirador == e) continue;
+                    float d = new Vector2(e.x - t.pos.x, e.z - t.pos.z).magnitude;
+                    if (d < md && Mathf.Abs(e.y - t.pos.y) < 1.2f) { md = d; mejor = e; }
+                }
+                if (mejor != null) t.operador = mejor;
+            }
+            creadas++;
+        }
+    }
+
+    Torreta ConstruirTorreta(Vector3 pos, float faceYaw)
+    {
+        var r = new GameObject("TorretaMG151").transform;
+        r.SetParent(dynRoot, false);
+        r.position = pos;
+
+        // Base trípode blindada
+        Cy(r, mDK, .42f, .14f, 0, .07f, 0);
+        Cy(r, mSTL, .22f, .86f, 0, .52f, 0);
+        for (int i = 0; i < 3; i++)
+        {
+            float a = i * 120f * Mathf.Deg2Rad;
+            Limb(r, mDK, new Vector3(0, .72f, 0), new Vector3(Mathf.Sin(a) * .68f, .06f, Mathf.Cos(a) * .68f), .045f);
+        }
+
+        // Cabeza giratoria (yaw)
+        var giro = new GameObject("TorretaYaw").transform;
+        giro.SetParent(r, false);
+        giro.localPosition = new Vector3(0, 1.15f, 0);
+        giro.localRotation = Quaternion.Euler(0, faceYaw * RD, 0);
+        Cy(giro, mSTL, .28f, .1f, 0, -.05f, 0);
+
+        // Escudo frontal blindado con mirilla central
+        Bx(giro, mOlive, .96f, .44f, .06f, 0, .04f, .28f).localRotation = Quaternion.Euler(-14, 0, 0);
+        Bx(giro, mOlive, .34f, .32f, .06f, -.31f, .40f, .22f).localRotation = Quaternion.Euler(-14, 0, 0);
+        Bx(giro, mOlive, .34f, .32f, .06f, .31f, .40f, .22f).localRotation = Quaternion.Euler(-14, 0, 0);
+        Bx(giro, mSTL, .96f, .07f, .07f, 0, .54f, .18f);
+
+        // Cuna del cañón (pitch)
+        var canon = new GameObject("TorretaCanon").transform;
+        canon.SetParent(giro, false);
+        canon.localPosition = new Vector3(0, .18f, .05f);
+
+        // Cajón de mecanismos + empuñaduras traseras
+        Bx(canon, mDK, .26f, .18f, .52f, 0, 0, 0);
+        Bx(canon, mOlive, .16f, .18f, .24f, -.22f, -.02f, -.02f);
+        Bx(canon, mOlive, .16f, .18f, .24f, .22f, -.02f, -.02f);
+        Bx(canon, sBuck, .04f, .06f, .14f, -.13f, .02f, .04f);
+        Bx(canon, sBuck, .04f, .06f, .14f, .13f, .02f, .04f);
+        Limb(canon, mDK, new Vector3(-.08f, .02f, -.25f), new Vector3(-.12f, -.08f, -.42f), .022f);
+        Limb(canon, mDK, new Vector3(.08f, .02f, -.25f), new Vector3(.12f, -.08f, -.42f), .022f);
+
+        // Doble cañón pesado con camisas de refrigeración y bocachas
+        foreach (float sx in new[] { -.065f, .065f })
+        {
+            var bar = Cy(canon, mSTL, .036f, .72f, sx, .02f, .54f);
+            bar.localRotation = Quaternion.Euler(90, 0, 0);
+            var tip = Cy(canon, mDK, .022f, .34f, sx, .02f, 1.02f);
+            tip.localRotation = Quaternion.Euler(90, 0, 0);
+        }
+
+        // Anillo indicador de calor en la recámara
+        var hr = Cy(canon, mLamp, .07f, .08f, 0, .06f, .22f);
+        hr.localRotation = Quaternion.Euler(90, 0, 0);
+
+        // Fogonazo frontal
+        var fl = Prim(PrimitiveType.Quad, canon, mFlash, new Vector3(0, .02f, 1.24f), new Vector3(.55f, .55f, 1f));
+        fl.gameObject.SetActive(false);
+
+        return new Torreta
+        {
+            pos = pos,
+            baseYaw = faceYaw,
+            yaw = faceYaw,
+            pitch = 0f,
+            raiz = r,
+            giro = giro,
+            canon = canon,
+            flash = fl,
+            heatRing = hr,
+            heatRend = hr.GetComponent<Renderer>()
+        };
+    }
+
+    void TorretasTick(float dt)
+    {
+        if (worldRoot != torretaWorld && worldRoot != null) { CrearTorretas(); ZonaDeInsercion(); CieloVivoInit(); }
+        if (torretas.Count == 0) return;
+
+        // Montar / desmontar torreta con [F] o [E] si no hay otra interacción prioritaria
+        if (playerTurret != null)
+        {
+            if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space) || touchTurret || touchInteract)
+            {
+                touchTurret = false; touchInteract = false;
+                DesmontarTorreta();
+                return;
+            }
+        }
+        else if (Input.GetKeyDown(KeyCode.F) || touchTurret)
+        {
+            touchTurret = false;
+            Torreta cerca = TorretaCercana();
+            if (cerca != null) MontarTorreta(cerca);
+        }
+
+        foreach (var t in torretas)
+        {
+            if (t.muzzleT > 0) t.muzzleT = Mathf.Max(0, t.muzzleT - dt);
+            if (t.flash != null)
+            {
+                bool showFl = t.muzzleT > 0;
+                if (t.flash.gameObject.activeSelf != showFl) t.flash.gameObject.SetActive(showFl);
+                if (showFl) { t.flash.localRotation = Quaternion.Euler(0, 0, Random.value * 360f); t.flash.localScale = Vector3.one * RF(.45f, .75f); }
+            }
+
+            if (t.recalentada)
+            {
+                t.coolT -= dt;
+                t.calor = Mathf.Clamp01(t.coolT / 2.2f);
+                if (hq && Random.value < .35f) Burst(t.pos + Vector3.up * 1.35f, new Color(.85f, .85f, .85f, .4f), 1, .6f, .18f, .5f);
+                if (t.coolT <= 0) { t.recalentada = false; t.calor = 0; if (t.playerUsing) Say("Cañón refrigerado"); }
+            }
+            else
+            {
+                t.calor = Mathf.Max(0, t.calor - dt * .24f);
+            }
+
+            if (t.heatRend != null && heatMpb != null)
+            {
+                Color hc = Color.Lerp(Color.black, new Color(1.6f, .32f, .05f), t.calor);
+                heatMpb.SetColor("_EmissionColor", hc);
+                t.heatRend.SetPropertyBlock(heatMpb);
+            }
+
+            t.fireT -= dt;
+
+            // --- MODO JUGADOR ---
+            if (t.playerUsing)
+            {
+                t.yaw = yaw;
+                t.pitch = Mathf.Clamp(pit, -.45f, .65f);
+                pit = t.pitch;
+                Vector3 fwd = Quaternion.Euler(0, t.yaw * RD, 0) * Vector3.forward;
+                Px = t.pos.x - fwd.x * .72f;
+                Pz = t.pos.z - fwd.z * .72f;
+                Py = t.pos.y;
+                t.giro.localRotation = Quaternion.Euler(0, t.yaw * RD, 0);
+                t.canon.localRotation = Quaternion.Euler(-t.pitch * RD, 0, 0);
+
+                bool locked = EsMovil() ? !Paused() : (Cursor.lockState == CursorLockMode.Locked);
+                bool trig = EsMovil() ? touchFire : Input.GetMouseButton(0);
+                if (locked && trig && t.fireT <= 0 && !t.recalentada)
+                {
+                    DispararTorreta(t, true);
+                }
+                continue;
+            }
+
+            // --- MODO ENEMIGO ---
+            if (t.operador != null && t.operador.dead)
+            {
+                t.operador = null;
+                Say("Torreta libre · Pulsa [F] para usarla");
+            }
+
+            // Si está libre y el jugador no está encima, un enemigo alerta cercano puede tomarla
+            if (t.operador == null && new Vector2(Px - t.pos.x, Pz - t.pos.z).magnitude > 3.2f)
+            {
+                foreach (var e in en)
+                {
+                    if (e.dead || e.o || !e.st) continue;
+                    if (nido != null && nido.tirador == e) continue;
+                    if (torretas.Exists(ot => ot.operador == e)) continue;
+                    if (new Vector2(e.x - t.pos.x, e.z - t.pos.z).magnitude < 3.5f && Mathf.Abs(e.y - t.pos.y) < .9f)
+                    {
+                        t.operador = e;
+                        break;
+                    }
+                }
+            }
+
+            if (t.operador != null)
+            {
+                var e = t.operador;
+                float dx = Px - t.pos.x, dz = Pz - t.pos.z, dist = Mathf.Sqrt(dx * dx + dz * dz);
+                float dy = (Py + 1.15f - .4f * agach) - (t.pos.y + 1.33f);
+                float aimYaw = Mathf.Atan2(dx, dz);
+                float aimPitch = Mathf.Clamp(Mathf.Atan2(dy, Mathf.Max(1f, dist)), -.35f, .45f);
+
+                bool seePlayer = e.st && dist < 28f && !Physics.Linecast(t.pos + Vector3.up * 1.4f, new Vector3(Px, Py + 1.2f, Pz));
+                float targetYaw = seePlayer ? aimYaw : t.baseYaw + Mathf.Sin(TT * .7f + t.pos.x) * .55f;
+                float targetPitch = seePlayer ? aimPitch : 0f;
+
+                float yd = Mathf.MoveTowardsAngle(t.yaw * RD, targetYaw * RD, (seePlayer ? 115f : 45f) * dt);
+                t.yaw = yd * Mathf.Deg2Rad;
+                t.pitch = Mathf.MoveTowards(t.pitch, targetPitch, dt * 1.4f);
+
+                t.giro.localRotation = Quaternion.Euler(0, yd, 0);
+                t.canon.localRotation = Quaternion.Euler(-t.pitch * RD, 0, 0);
+
+                // Posicionar al enemigo detrás de las empuñaduras
+                Vector3 fwd = Quaternion.Euler(0, yd, 0) * Vector3.forward;
+                e.x = t.pos.x - fwd.x * .82f;
+                e.z = t.pos.z - fwd.z * .82f;
+                e.y = t.pos.y;
+                e.yd = yd;
+                e.g.position = new Vector3(e.x, e.y, e.z);
+                e.g.rotation = Quaternion.Euler(0, yd, 0);
+                e.aL.localRotation = Quaternion.Euler(-78, 0, 0);
+                e.aR.localRotation = Quaternion.Euler(-78, 0, 0);
+
+                if (seePlayer && !t.recalentada)
+                {
+                    if (t.burstT > 0) { t.burstT -= dt; }
+                    else if (t.fireT <= 0)
+                    {
+                        if (t.burstLeft <= 0) t.burstLeft = 5;
+                        t.burstLeft--;
+                        DispararTorreta(t, false);
+                        if (t.burstLeft <= 0) t.burstT = RF(.75f, 1.3f);
+                    }
+                }
+            }
+        }
+    }
+
+    Torreta TorretaCercana()
+    {
+        Torreta best = null; float bd = 2.4f;
+        foreach (var t in torretas)
+        {
+            if (t.operador != null || t.playerUsing) continue;
+            float d = new Vector2(Px - t.pos.x, Pz - t.pos.z).magnitude;
+            if (d < bd && Mathf.Abs(Py - t.pos.y) < 1.4f) { bd = d; best = t; }
+        }
+        return best;
+    }
+
+    void MontarTorreta(Torreta t)
+    {
+        playerTurret = t;
+        t.playerUsing = true;
+        agach = 0; ads = 0; rel = 0;
+        yaw = t.yaw; pit = t.pitch;
+        Tono(440, .06f, .45f);
+        Say("Torreta MG-151 tomada · [F / E / ESPACIO] para soltar");
+    }
+
+    void DesmontarTorreta()
+    {
+        if (playerTurret == null) return;
+        playerTurret.playerUsing = false;
+        Vector3 fwd = Quaternion.Euler(0, playerTurret.yaw * RD, 0) * Vector3.forward;
+        Px = playerTurret.pos.x - fwd.x * .95f;
+        Pz = playerTurret.pos.z - fwd.z * .95f;
+        Py = SampleFloorY(Px, Pz);
+        playerTurret = null;
+        Tono(340, .05f, .4f);
+    }
+
+    void DispararTorreta(Torreta t, bool byPlayer)
+    {
+        t.fireT = byPlayer ? .085f : .125f;
+        t.muzzleT = .05f;
+        t.calor = Mathf.Min(1f, t.calor + (byPlayer ? .042f : .05f));
+        if (t.calor >= 1f)
+        {
+            t.recalentada = true;
+            t.coolT = 2.2f;
+            if (byPlayer) Say("¡Cañón sobrecalentado!");
+        }
+
+        Vector3 dir = Quaternion.Euler(-t.pitch * RD + RF(-1.4f, 1.4f), t.yaw * RD + RF(-1.4f, 1.4f), 0) * Vector3.forward;
+        Vector3 boca = t.pos + Vector3.up * 1.33f + dir * 1.25f;
+
+        PlayClip3D(GetSfx("FIRE2", GetSfx("FIRE1", BuildGunClip(8, false, !horizon))), boca, byPlayer ? .8f : .6f);
+
+        if (byPlayer)
+        {
+            rec = Mathf.Min(2.5f, rec + .65f);
+            flT = .045f;
+            Casquillo();
+            foreach (var e in en) if (new Vector2(e.x - Px, e.z - Pz).magnitude < 20f) e.st = true;
+        }
+
+        RaycastHit rh;
+        bool wall = Physics.Raycast(boca, dir, out rh, 48f);
+        float wallT = wall ? rh.distance : 48f;
+        Vector3 end = boca + dir * wallT;
+
+        if (byPlayer)
+        {
+            float h2 = Mathf.Max(.0001f, dir.x * dir.x + dir.z * dir.z);
+            Enemy best = null; bool head = false; float tt = wallT;
+            foreach (var e in en)
+            {
+                if (e.dead) continue;
+                float u = ((e.x - boca.x) * dir.x + (e.z - boca.z) * dir.z) / h2;
+                if (u <= .1f || u >= tt) continue;
+                Vector3 p = boca + dir * u;
+                float d = new Vector2(p.x - e.x, p.z - e.z).magnitude;
+                bool h = p.y > e.y + 1.5f && p.y < e.y + 1.98f && d < .28f;
+                bool b = p.y > e.y && p.y <= e.y + 1.5f && d < .42f;
+                if (h || b) { best = e; tt = u; head = h; }
+            }
+            if (best != null)
+            {
+                end = boca + dir * tt;
+                float dmg = (42 + R(12)) * (head ? 2.2f : 1f);
+                best.hp -= dmg; best.st = true; best.fl = .14f; hitT = .18f;
+                hitCol = head ? Hx(0xffd24a) : Hx(0xff5a46);
+                Burst(end, new Color(.55f, .04f, .04f), 12, 1.8f, .09f, .4f);
+                if (best.hp <= 0) { if (head) headshots++; Kill(best, head ? "¡Destrozado por la torreta!" : "Baja con torreta pesada"); }
+            }
+            else if (wall)
+            {
+                Burst(end + rh.normal * .05f, new Color(1f, .78f, .3f), 8, 2.2f, .05f, .28f);
+                Burst(end + rh.normal * .05f, new Color(.7f, .65f, .55f), 5, 1.1f, .08f, .35f);
+            }
+        }
+        else
+        {
+            float dp = new Vector2(Px - boca.x, Pz - boca.z).magnitude;
+            if (dp < wallT + .5f)
+            {
+                Vector3 toP = new Vector3(Px, Py + 1.15f, Pz) - boca;
+                if (Vector3.Angle(dir, toP.normalized) < 4.5f && Random.value < .48f) Damage(7 + R(4));
+            }
+            if (wall) Burst(end + rh.normal * .05f, new Color(1f, .75f, .25f), 5, 1.6f, .05f, .25f);
+        }
+
+        if (ps != null)
+        {
+            ps.Emit(new ParticleSystem.EmitParams
+            {
+                position = boca,
+                velocity = dir * 42f,
+                startColor = new Color(1f, .82f, .32f, 1f),
+                startSize = .11f,
+                startLifetime = Mathf.Clamp(wallT / 42f, .03f, .9f)
+            }, 1);
+        }
+        trLine.SetPosition(0, boca);
+        trLine.SetPosition(1, end);
+        trT = .045f;
+    }
+
+    void TorretaGUI(float w)
+    {
+        if (playerTurret != null)
+        {
+            Txt(0, 494, w, 24, "TORRETA PESADA MG-151  ·  [F / E / ESPACIO] SOLTAR", 15, Hx(0xffd24a), TextAnchor.UpperCenter, true, false);
+            Rc(w / 2 - 90, 524, 180, 10, new Color(0, 0, 0, .7f));
+            Color barC = playerTurret.recalentada ? Hx(0xff4433) : Color.Lerp(Hx(0xd8c98a), Hx(0xff5522), playerTurret.calor);
+            Rc(w / 2 - 88, 526, 176 * Mathf.Clamp01(playerTurret.calor), 6, barC);
+            Txt(0, 536, w, 20, playerTurret.recalentada ? "SOBRECALENTADA — REFRIGERANDO" : "CALOR DEL CAÑÓN", 12, Hx(0xe8dcb4), TextAnchor.UpperCenter, true, false);
+        }
+        else
+        {
+            Torreta c = TorretaCercana();
+            if (c != null)
+                Txt(0, 446, w, 26, "[F] MONTAR TORRETA PESADA MG-151", 16, Hx(0xffd24a), TextAnchor.UpperCenter, true, false);
+        }
+        if (torchLight != null)
+            Txt(w - 268, 586, 250, 20, "LINTERNA [L]: " + (torchOn ? "ENCENDIDA" : "APAGADA"), 12, torchOn ? Hx(0xffdf7a) : Hx(0x9a9580), TextAnchor.UpperRight, true, false);
+    }
+}
+
+
+// ===== ZONA DE INSERCIÓN REALISTA + AVIONES EN EL CIELO + FLASHES AA + COLOR =====
+public partial class OperacionOverlord
+{
+    class AvionCielo
+    {
+        public Transform t;
+        public float x, y, z, vx, vz, speed, bankPhase, smokeT;
+        public bool bomber;
+    }
+
+    readonly List<AvionCielo> aviones = new List<AvionCielo>();
+    Material matBomber, matFighter, matFlakFlash;
+    float nextFlakT = 1.2f, flakLightT = 0f;
+    Light skyFlakLight;
+
+    void EnsureColorAndSkyMats()
+    {
+        // Enriquecer saturación/color del ambiente y materiales clave
+        if (mOlive != null) mOlive.color = Hx(0x889e64);
+        if (mWD != null) mWD.color = Hx(0xa67446);
+        if (mCrate != null) mCrate.color = Hx(0xd4b27c);
+        if (mGrass != null) mGrass.color = Hx(0x52823c);
+        if (mFoliage != null) mFoliage.color = Hx(0x467834);
+        if (sBrick != null && sBrick.mt != null) sBrick.mt.color = Hx(0xc88672);
+
+        if (!horizon)
+            RenderSettings.ambientLight = new Color(.34f, .31f, .24f);
+        else if (skyType == 3)
+            RenderSettings.ambientLight = new Color(.44f, .34f, .28f);
+        else if (skyType == 1)
+            RenderSettings.ambientLight = new Color(.24f, .29f, .36f);
+        else
+            RenderSettings.ambientLight = new Color(.22f, .27f, .36f);
+
+        if (matBomber == null)
+        {
+            // Silueta 2D detallada de bombardero cuatrimotor (B-17 / Lancaster)
+            var cv = new Cv(128, 64).Clear(new Color(0, 0, 0, 0));
+            Color body = new Color(.14f, .16f, .20f, .94f);
+            Color hi = new Color(.28f, .31f, .36f, .95f);
+            Color navR = new Color(1f, .25f, .2f, .95f);
+            Color navG = new Color(.25f, 1f, .35f, .95f);
+            // Fuselaje
+            cv.Rect(58, 8, 12, 48, body).Rect(60, 12, 8, 40, hi);
+            // Alas principales
+            cv.Rect(10, 24, 108, 10, body).Rect(18, 26, 92, 6, hi);
+            // 4 motores / hélices
+            foreach (int mx in new[] { 28, 44, 80, 96 })
+                cv.Rect(mx, 19, 4, 9, body).Rect(mx - 2, 17, 8, 2, new Color(.75f, .78f, .82f, .7f));
+            // Estabilizador trasero
+            cv.Rect(44, 50, 40, 6, body);
+            // Luces de navegación en puntas de ala
+            cv.Rect(9, 27, 3, 3, navR).Rect(116, 27, 3, 3, navG);
+            var tex = cv.Tex(); tex.wrapMode = TextureWrapMode.Clamp;
+            matBomber = MatSprite(tex, Color.white);
+        }
+
+        if (matFighter == null)
+        {
+            // Silueta 2D de caza escolta (Spitfire / P-51)
+            var cv = new Cv(96, 48).Clear(new Color(0, 0, 0, 0));
+            Color body = new Color(.16f, .18f, .22f, .92f);
+            Color stripe = new Color(.85f, .82f, .72f, .9f); // franjas de invasión Día-D
+            cv.Rect(44, 6, 8, 36, body);
+            cv.Rect(12, 18, 72, 8, body);
+            cv.Rect(24, 18, 8, 8, stripe).Rect(64, 18, 8, 8, stripe);
+            cv.Rect(34, 37, 28, 4, body);
+            var tex = cv.Tex(); tex.wrapMode = TextureWrapMode.Clamp;
+            matFighter = MatSprite(tex, Color.white);
+        }
+
+        if (matFlakFlash == null)
+        {
+            var t = GfxTex(64, (u, v) =>
+            {
+                float r = GfxR(u, v);
+                float a = Mathf.Pow(Mathf.Clamp01(1f - r), 1.8f);
+                return new Color(1f, .72f, .28f, a);
+            });
+            matFlakFlash = MatSprite(t, Color.white);
+        }
+
+        if (skyFlakLight == null)
+        {
+            var fg = new GameObject("SkyFlakLight");
+            skyFlakLight = fg.AddComponent<Light>();
+            skyFlakLight.type = LightType.Directional;
+            skyFlakLight.color = Hx(0xff9c38);
+            skyFlakLight.intensity = 0f;
+            skyFlakLight.cullingMask = ~(1 << VML);
+        }
+    }
+
+    void ZonaDeInsercion()
+    {
+        if (worldRoot == null) return;
+        EnsureColorAndSkyMats();
+
+        // Calcular dirección opuesta hacia donde mira el jugador inicialmente (detrás de él)
+        Vector3 fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw));
+        Vector3 right = new Vector3(fwd.z, 0, -fwd.x);
+        Vector3 behind = new Vector3(Px, Py, Pz) - fwd * 2.2f;
+
+        var iz = new GameObject("ZonaDeInsercion").transform;
+        iz.SetParent(worldRoot, false);
+
+        int act = (lv - 1) % 8;
+        if (horizon)
+        {
+            if (act == 0 || act == 7 || (lv > 8 && (lv - 9) % 4 == 0))
+            {
+                // Inserción anfibia: Lancha Higgins LCVP varada justo detrás con rampa bajada y radio de playa
+                var boat = new GameObject("LanchaInsercion").transform;
+                boat.SetParent(iz, false);
+                boat.position = new Vector3(Px, Py, Pz) - fwd * 3.1f;
+                boat.rotation = Quaternion.LookRotation(fwd);
+                Bx(boat, mOlive, 2.1f, .55f, 3.6f, 0, .28f, 0);
+                Bx(boat, mSTL, 2.16f, .12f, 3.65f, 0, .98f, 0);
+                Bx(boat, mOlive, .16f, .76f, 3.4f, -.95f, .68f, 0);
+                Bx(boat, mOlive, .16f, .76f, 3.4f, .95f, .68f, 0);
+                Bx(boat, mWD, 1.7f, .08f, 2.7f, 0, .56f, -.2f);
+                Bx(boat, mSTL, 1.75f, .12f, 1.45f, 0, .14f, 2.3f).localRotation = Quaternion.Euler(14, 0, 0);
+                // Luz verde de embarque / radio de playa
+                Bx(boat, mExit, .18f, .12f, .08f, .75f, 1.05f, 1.2f);
+                Bx(iz, mCrate, .55f, .42f, .42f, (Px + right.x * 1.1f), Py + .21f, (Pz + right.z * 1.1f));
+                Bx(iz, mExit, .12f, .08f, .12f, (Px + right.x * 1.1f), Py + .46f, (Pz + right.z * 1.1f));
+            }
+            else
+            {
+                // Inserción aerotransportada / comando: contenedor de paracaídas, tela desplegada y bengala verde
+                var drop = new GameObject("InsercionParacaidas").transform;
+                drop.SetParent(iz, false);
+                drop.position = behind;
+                drop.rotation = Quaternion.LookRotation(fwd);
+                Bx(drop, mOlive, .95f, .45f, .55f, 0, .225f, 0);
+                Bx(drop, mSTL, .98f, .06f, .58f, 0, .46f, 0);
+                Bx(drop, GetYellowMat(), .82f, .08f, .04f, 0, .24f, .28f); // franja amarilla aerotransportada
+                // Paracaídas plegado en el suelo detrás del contenedor
+                Bx(drop, GetSheetMat(), 1.8f, .08f, 1.4f, -.2f, .04f, -1.1f).localRotation = Quaternion.Euler(0, 18, 0);
+                Cy(drop, mExit, .05f, .22f, .65f, .11f, .3f).localRotation = Quaternion.identity; // bengala verde
+            }
+        }
+        else
+        {
+            // Inserción interior: compuerta blindada forzada / escotilla de infiltración detrás del jugador
+            var hatch = new GameObject("AccesoInfiltracion").transform;
+            hatch.SetParent(iz, false);
+            hatch.position = new Vector3(Px, Py, Pz) - fwd * 1.35f;
+            hatch.rotation = Quaternion.LookRotation(fwd);
+            Bx(hatch, mDK, 1.6f, 2.35f, .14f, 0, 1.175f, -.25f);
+            Bx(hatch, mSTL, 1.45f, 2.2f, .08f, .45f, 1.12f, .15f).localRotation = Quaternion.Euler(0, -32, 0); // hoja blindada entreabierta
+            Bx(hatch, GetYellowMat(), 1.5f, .12f, .16f, 0, 2.25f, -.22f); // franja de seguridad
+            Bx(hatch, mExit, .24f, .08f, .08f, -.55f, 1.95f, -.18f); // luz verde de acceso asegurado
+            Bx(hatch, mCrate, .52f, .38f, .38f, -.55f, .19f, .35f);
+        }
+    }
+
+    void CieloVivoInit()
+    {
+        foreach (var a in aviones) if (a.t != null) Destroy(a.t.gameObject);
+        aviones.Clear();
+        EnsureColorAndSkyMats();
+
+        bool hasOpenCourtyard = false;
+        if (openSky != null)
+        {
+            int len = openSky.GetLength(0);
+            for (int z = 0; z < len && !hasOpenCourtyard; z += 2)
+                for (int x = 0; x < len; x += 2)
+                    if (openSky[z, x]) { hasOpenCourtyard = true; break; }
+        }
+        if (!horizon && !hasOpenCourtyard) return;
+
+        // Escuadrón de bombarderos + cazas de escolta sobrevolando el cielo
+        for (int i = 0; i < 6; i++)
+        {
+            bool isBomber = i < 4;
+            var q = Prim(PrimitiveType.Quad, worldRoot, isBomber ? matBomber : matFighter, Vector3.zero,
+                isBomber ? new Vector3(11f, 5.5f, 1f) : new Vector3(6.8f, 3.4f, 1f));
+            q.name = isBomber ? "BombarderoCielo" : "CazaCielo";
+            float ang = RF(-.4f, .4f) + (i % 2 == 0 ? .2f : -.1f);
+            float spd = isBomber ? RF(6.5f, 9f) : RF(11.5f, 14.5f);
+            var av = new AvionCielo
+            {
+                t = q,
+                x = N * .5f + RF(-90f, 90f),
+                y = isBomber ? RF(46f, 68f) : RF(36f, 52f),
+                z = N * .5f + RF(-90f, 90f),
+                vx = Mathf.Cos(ang) * spd,
+                vz = Mathf.Sin(ang) * spd,
+                speed = spd,
+                bankPhase = RF(0f, 6.28f),
+                bomber = isBomber
+            };
+            aviones.Add(av);
+        }
+    }
+
+    void CieloVivoTick(float dt)
+    {
+        if (aviones.Count == 0) return;
+        float cx = N * .5f, cz = N * .5f;
+        foreach (var a in aviones)
+        {
+            if (a.t == null) continue;
+            a.x += a.vx * dt;
+            a.z += a.vz * dt;
+            if (a.x > cx + 130f) a.x = cx - 130f;
+            if (a.x < cx - 130f) a.x = cx + 130f;
+            if (a.z > cz + 130f) a.z = cz - 130f;
+            if (a.z < cz - 130f) a.z = cz + 130f;
+
+            float bobY = Mathf.Sin(TT * 1.1f + a.bankPhase) * .6f;
+            a.t.position = new Vector3(a.x, a.y + bobY, a.z);
+            float heading = Mathf.Atan2(a.vx, a.vz) * RD;
+            a.t.rotation = Quaternion.Euler(90f, heading, Mathf.Sin(TT * .7f + a.bankPhase) * 8f);
+
+            // Estela de condensación ocasional detrás de los aviones
+            a.smokeT -= dt;
+            if (hq && a.smokeT <= 0 && ps != null)
+            {
+                a.smokeT = .18f;
+                ps.Emit(new ParticleSystem.EmitParams
+                {
+                    position = a.t.position,
+                    velocity = new Vector3(RF(-.2f, .2f), RF(-.1f, .1f), RF(-.2f, .2f)),
+                    startColor = new Color(.85f, .88f, .92f, .22f),
+                    startSize = a.bomber ? .42f : .26f,
+                    startLifetime = 2.4f
+                }, 1);
+            }
+        }
+
+        // Flashes de explosiones antiaéreas (Flak) en el cielo
+        if (flakLightT > 0)
+        {
+            flakLightT = Mathf.Max(0, flakLightT - dt * 4.5f);
+            if (skyFlakLight != null) skyFlakLight.intensity = flakLightT * .95f;
+        }
+        nextFlakT -= dt;
+        if (nextFlakT <= 0)
+        {
+            nextFlakT = horizon ? RF(1.4f, 3.8f) : RF(2.8f, 6f);
+            Vector3 fp = new Vector3(Px + RF(-65f, 65f), RF(28f, 58f), Pz + RF(-65f, 65f));
+            flakLightT = 1f;
+            if (skyFlakLight != null) skyFlakLight.transform.rotation = Quaternion.LookRotation(new Vector3(Px, Py, Pz) - fp);
+
+            // Destello plano visible en el cielo + nube oscura de explosión antiaérea
+            if (worldRoot != null && matFlakFlash != null)
+            {
+                var fq = Prim(PrimitiveType.Quad, worldRoot, matFlakFlash, fp, Vector3.one * RF(5.5f, 10f));
+                fq.rotation = camT != null ? camT.rotation : Quaternion.identity;
+                Destroy(fq.gameObject, .16f);
+            }
+            if (ps != null)
+            {
+                for (int k = 0; k < 4; k++)
+                    ps.Emit(new ParticleSystem.EmitParams
+                    {
+                        position = fp + Random.insideUnitSphere * 1.5f,
+                        velocity = Random.insideUnitSphere * 1.2f,
+                        startColor = k == 0 ? new Color(1f, .78f, .32f, .85f) : new Color(.14f, .14f, .16f, .72f),
+                        startSize = k == 0 ? 1.8f : RF(1.5f, 2.8f),
+                        startLifetime = k == 0 ? .22f : RF(1.4f, 2.6f)
+                    }, 1);
+            }
+            if (horizon && Random.value < .55f) Tono(RF(75f, 125f), .28f, .18f);
+        }
+    }
+}
+
+
+// ===== PORT MÓVIL AUTOMÁTICO (DETECCIÓN PC vs CELULAR + JOYSTICK DINÁMICO + BOTONES) =====
+public partial class OperacionOverlord
+{
+    static readonly string[] CTRL_NAMES = { "AUTO", "PC", "MÓVIL" };
+    int ctrlMode = 0; // 0 = Auto, 1 = PC, 2 = Móvil
+
+    bool EsMovil()
+    {
+        if (ctrlMode == 1) return false;
+        if (ctrlMode == 2) return true;
+        return Application.isMobilePlatform || Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
+    }
+
+    // Estado táctil multi-touch
+    int joyId = -1, lookId = -1, fireId = -1;
+    Vector2 joyOrigin, joyPos, joyVec;
+    Vector2 lookLast, fireLast;
+    bool touchFire, touchAds, touchJump, touchReload, touchGren, touchCrouch;
+    bool touchInteract, touchTurret, touchTorch, touchUnjam, touchStock, touchMute;
+    Texture2D texCircle;
+
+    void EnsureMobileTex()
+    {
+        if (texCircle != null) return;
+        texCircle = GfxTex(128, (u, v) =>
+        {
+            float r = GfxR(u, v);
+            float a = r > 1f ? 0f : (r > .88f ? .85f : .28f);
+            return new Color(1f, 1f, 1f, a);
+        });
+    }
+
+    // Zonas de botones en coordenadas virtuales (altura = 720, ancho = gw)
+    struct TouchBtn { public string id; public Rect r; public string lbl; public bool active; }
+
+    List<TouchBtn> GetMobileButtons(float gw)
+    {
+        var list = new List<TouchBtn>();
+        // Arco ergonómico derecho para el pulgar
+        list.Add(new TouchBtn { id = "fire", r = new Rect(gw - 154, 496, 126, 126), lbl = "DISPARAR", active = touchFire });
+        list.Add(new TouchBtn { id = "ads", r = new Rect(gw - 260, 540, 88, 88), lbl = "APUNTAR", active = touchAds });
+        list.Add(new TouchBtn { id = "jump", r = new Rect(gw - 134, 386, 94, 94), lbl = "SALTAR", active = false });
+        list.Add(new TouchBtn { id = "reload", r = new Rect(gw - 246, 442, 82, 82), lbl = "RECARGA", active = false });
+        list.Add(new TouchBtn { id = "crouch", r = new Rect(gw - 350, 560, 76, 76), lbl = "AGACHAR", active = touchCrouch });
+        list.Add(new TouchBtn { id = "gren", r = new Rect(gw - 344, 470, 76, 76), lbl = "GRAN (" + gren + ")", active = false });
+
+        // Cambio de arma (izq / der) y utilidades arriba-centro/derecha
+        list.Add(new TouchBtn { id = "wprev", r = new Rect(gw - 280, 650, 70, 46), lbl = "◄ ARMA", active = false });
+        list.Add(new TouchBtn { id = "wnext", r = new Rect(gw - 202, 650, 70, 46), lbl = "ARMA ►", active = false });
+        list.Add(new TouchBtn { id = "torch", r = new Rect(gw - 122, 18, 102, 38), lbl = torchOn ? "LUZ ON" : "LUZ", active = torchOn });
+        list.Add(new TouchBtn { id = "cfg", r = new Rect(gw / 2 - 55, 14, 110, 36), lbl = "AJUSTES", active = cfgOpen });
+        list.Add(new TouchBtn { id = "mute", r = new Rect(gw / 2 + 66, 14, 86, 36), lbl = "MÚSICA", active = false });
+
+        // Botones contextuales cómodos
+        if (playerTurret != null || TorretaCercana() != null)
+            list.Add(new TouchBtn { id = "turret", r = new Rect(gw / 2 - 90, 412, 180, 54), lbl = playerTurret != null ? "SOLTAR TORRETA" : "USAR TORRETA", active = playerTurret != null });
+
+        list.Add(new TouchBtn { id = "use", r = new Rect(gw - 234, 344, 86, 82), lbl = "USAR (E)", active = false });
+
+        if (wp == 3 && atascada)
+            list.Add(new TouchBtn { id = "unjam", r = new Rect(gw / 2 - 95, 348, 190, 50), lbl = "DESATASCAR (T)", active = true });
+        else if (wp == 0)
+            list.Add(new TouchBtn { id = "stock", r = new Rect(gw - 122, 64, 102, 36), lbl = "CULATA (X)", active = culataAbierta });
+
+        return list;
+    }
+
+    void TriggerMobileBtn(string id)
+    {
+        switch (id)
+        {
+            case "ads": touchAds = !touchAds; break;
+            case "jump": touchJump = true; break;
+            case "reload": touchReload = true; break;
+            case "crouch": touchCrouch = !touchCrouch; break;
+            case "gren": touchGren = true; break;
+            case "use": touchInteract = true; break;
+            case "turret": touchTurret = true; break;
+            case "torch": touchTorch = true; break;
+            case "unjam": touchUnjam = true; break;
+            case "stock": touchStock = true; break;
+            case "mute": touchMute = true; break;
+            case "cfg": AjustesToggle(); break;
+            case "wprev":
+                for (int k = 1; k < NW; k++) { int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k * (NW - 1)) % NW]; if (owned[j]) { SwapBase(j); break; } }
+                break;
+            case "wnext":
+                for (int k = 1; k < NW; k++) { int j = ORDEN[(System.Array.IndexOf(ORDEN, wp) + k) % NW]; if (owned[j]) { SwapBase(j); break; } }
+                break;
+        }
+    }
+
+    void TouchTick(float dt)
+    {
+        float s = Screen.height / 720f;
+        float gw = Screen.width / Mathf.Max(.01f, s);
+        var btns = GetMobileButtons(gw);
+
+        // Limpiar pulsos de un solo frame
+        touchInteract = false;
+        touchTorch = false;
+        touchStock = false;
+
+        // En editor con modo MÓVIL forzado y sin toques físicos, permitir simular 1 dedo con el ratón
+        bool simMouse = (ctrlMode == 2 && Input.touchCount == 0 && !Paused());
+        int count = simMouse ? (Input.GetMouseButton(0) || Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0) ? 1 : 0) : Input.touchCount;
+
+        bool sawJoy = false, sawLook = false, sawFire = false;
+        float joyMaxR = 95f;
+
+        for (int i = 0; i < count; i++)
+        {
+            int fid;
+            TouchPhase ph;
+            Vector2 sp;
+            if (simMouse)
+            {
+                fid = 999;
+                sp = Input.mousePosition;
+                ph = Input.GetMouseButtonDown(0) ? TouchPhase.Began : (Input.GetMouseButtonUp(0) ? TouchPhase.Ended : TouchPhase.Moved);
+            }
+            else
+            {
+                Touch t = Input.GetTouch(i);
+                fid = t.fingerId;
+                sp = t.position;
+                ph = t.phase;
+            }
+
+            Vector2 gp = new Vector2(sp.x / s, (Screen.height - sp.y) / s);
+
+            if (ph == TouchPhase.Began)
+            {
+                // 1. Comprobar botones primero
+                string hitBtn = null;
+                foreach (var b in btns)
+                    if (b.r.Contains(gp)) { hitBtn = b.id; break; }
+
+                if (hitBtn != null)
+                {
+                    if (hitBtn == "fire")
+                    {
+                        fireId = fid; fireLast = gp; touchFire = true; sawFire = true;
+                    }
+                    else
+                    {
+                        TriggerMobileBtn(hitBtn);
+                    }
+                    continue;
+                }
+
+                // 2. Mitad izquierda = Joystick dinámico flotante
+                if (gp.x < gw * .46f && gp.y > 165f && joyId == -1)
+                {
+                    joyId = fid;
+                    joyOrigin = gp;
+                    joyPos = gp;
+                    joyVec = Vector2.zero;
+                    sawJoy = true;
+                }
+                // 3. Mitad derecha = Cámara táctil
+                else if (gp.x >= gw * .46f && lookId == -1)
+                {
+                    lookId = fid;
+                    lookLast = gp;
+                    sawLook = true;
+                }
+            }
+            else if (ph == TouchPhase.Moved || ph == TouchPhase.Stationary)
+            {
+                if (fid == joyId)
+                {
+                    sawJoy = true;
+                    Vector2 d = gp - joyOrigin;
+                    float magD = d.magnitude;
+                    if (magD > joyMaxR) d = d / magD * joyMaxR;
+                    joyPos = joyOrigin + d;
+                    // Y de GUI crece hacia abajo, adelante es -d.y
+                    joyVec = new Vector2(d.x / joyMaxR, -d.y / joyMaxR);
+                }
+                else if (fid == fireId)
+                {
+                    sawFire = true;
+                    touchFire = true;
+                    Vector2 d = gp - fireLast;
+                    fireLast = gp;
+                    float k = MOUSE_SENS * .22f * (1 - ads * .45f);
+                    yaw += d.x * k;
+                    pit = Mathf.Clamp(pit - d.y * k * (invY ? -1 : 1), -1.3f, 1.3f);
+                }
+                else if (fid == lookId)
+                {
+                    sawLook = true;
+                    Vector2 d = gp - lookLast;
+                    lookLast = gp;
+                    float k = MOUSE_SENS * .28f * (1 - ads * .45f);
+                    yaw += d.x * k;
+                    pit = Mathf.Clamp(pit - d.y * k * (invY ? -1 : 1), -1.3f, 1.3f);
+                }
+            }
+            else if (ph == TouchPhase.Ended || ph == TouchPhase.Canceled)
+            {
+                if (fid == joyId) { joyId = -1; joyVec = Vector2.zero; }
+                if (fid == fireId) { fireId = -1; touchFire = false; }
+                if (fid == lookId) { lookId = -1; }
+            }
+        }
+
+        if (!sawJoy) { joyId = -1; joyVec = Vector2.zero; }
+        if (!sawFire) { fireId = -1; touchFire = false; }
+        if (!sawLook) { lookId = -1; }
+    }
+
+    void MovilGUI(float gw, float gh)
+    {
+        if (!EsMovil() || state != St.Play || paused || sTxt == null) return;
+        EnsureMobileTex();
+
+        // Joystick dinámico izquierdo
+        if (joyId != -1)
+        {
+            GUI.color = new Color(.95f, .9f, .72f, .45f);
+            GUI.DrawTexture(new Rect(joyOrigin.x - 95, joyOrigin.y - 95, 190, 190), texCircle);
+            GUI.color = joyVec.magnitude > .85f ? new Color(1f, .78f, .25f, .85f) : new Color(.95f, .9f, .72f, .82f);
+            GUI.DrawTexture(new Rect(joyPos.x - 36, joyPos.y - 36, 72, 72), texCircle);
+            GUI.color = Color.white;
+        }
+        else
+        {
+            // Guía sutil de zona táctil de movimiento
+            GUI.color = new Color(.9f, .86f, .7f, .18f);
+            GUI.DrawTexture(new Rect(95, gh - 235, 130, 130), texCircle);
+            GUI.color = Color.white;
+        }
+
+        // Botones de acción ergonómicos
+        foreach (var b in GetMobileButtons(gw))
+        {
+            bool round = b.id == "fire" || b.id == "ads" || b.id == "jump" || b.id == "reload" || b.id == "crouch" || b.id == "gren" || b.id == "use";
+            Color bg = b.id == "fire"
+                ? (b.active ? new Color(.88f, .22f, .16f, .78f) : new Color(.62f, .16f, .12f, .52f))
+                : (b.active ? new Color(.85f, .68f, .22f, .72f) : new Color(.08f, .10f, .07f, .55f));
+            if (round && texCircle != null)
+            {
+                GUI.color = bg;
+                GUI.DrawTexture(b.r, texCircle);
+                GUI.color = Color.white;
+            }
+            else
+            {
+                Rc(b.r.x, b.r.y, b.r.width, b.r.height, bg);
+                Marco(b.r.x, b.r.y, b.r.width, b.r.height, b.active ? Hx(0xffd24a) : new Color(.85f, .79f, .54f, .55f));
+            }
+            int fs = b.id == "fire" ? 15 : 12;
+            Txt(b.r.x, b.r.y, b.r.width, b.r.height, b.lbl, fs, b.active ? Color.white : Hx(0xe8dcb4), TextAnchor.MiddleCenter, true, false);
+        }
+    }
+}
+
+
+// ===== ELEVADORES MULTIPISO CON SELECTOR + ELEMENTOS TEMÁTICOS POR MAPA =====
+public partial class OperacionOverlord
+{
+    Elev elevActivo;
+
+    void ElevadorMulti(int x, int z, float[] pisos, string[] nombres)
+    {
+        float lo = pisos[0], hi = pisos[pisos.Length - 1];
+        Plat(x, z, x + 2, z + 2, lo);
+        var o = Bx(worldRoot, mDK, 2.96f, hi - lo + .2f, 2.96f, x + 1.5f, lo - (hi - lo + .2f) / 2 + .02f, z + 1.5f);
+        // Postes guía metálicos en las esquinas y baliza verde del elevador
+        foreach (int dx in new[] { 0, 3 }) foreach (int dz in new[] { 0, 3 })
+            Cy(worldRoot, mSTL, .06f, hi - lo + 2.2f, x + dx, (lo + hi) * .5f + 1.1f, z + dz).localRotation = Quaternion.identity;
+        Bx(worldRoot, mExit, .42f, .12f, .12f, x + 1.5f, lo + 2.2f, z + .05f);
+        elevs.Add(new Elev { x = x, z = z, lo = lo, hi = hi, y = lo, dest = lo, pisos = pisos, nombres = nombres, pisoDest = 0, o = o });
+    }
+
+    void ElevadorGUI(float w)
+    {
+        if (elevActivo == null || elevActivo.pisos == null || elevActivo.pisos.Length < 2) return;
+        float bw = 152f, gap = 8f, total = elevActivo.pisos.Length * bw + (elevActivo.pisos.Length - 1) * gap;
+        float sx = w / 2 - total / 2, sy = 562f;
+        Txt(0, sy - 24, w, 22, "ELEVADOR · PULSA [E] O ELIGE PISO", 14, Hx(0xffd24a), TextAnchor.UpperCenter, true, false);
+        for (int i = 0; i < elevActivo.pisos.Length; i++)
+        {
+            float bx = sx + i * (bw + gap);
+            bool sel = elevActivo.pisoDest == i;
+            Rc(bx, sy, bw, 34, sel ? Hx(0x2d6628) : new Color(.08f, .1f, .07f, .88f));
+            Marco(bx, sy, bw, 34, sel ? Hx(0x55ff77) : Hx(0xd8c98a));
+            string lbl = (elevActivo.nombres != null && i < elevActivo.nombres.Length) ? elevActivo.nombres[i] : ("Piso " + (i + 1));
+            Txt(bx, sy + 7, bw, 22, lbl, 13, Color.white, TextAnchor.UpperCenter, true, false);
+            if (GUI.Button(new Rect(bx, sy, bw, 34), "", GUIStyle.none))
+            {
+                elevActivo.pisoDest = i;
+                elevActivo.dest = elevActivo.pisos[i];
+                Tono(260 + i * 60, .25f, .35f);
+            }
+        }
+    }
+
+    void ConstruirVagonMetro(Transform par, float cx, float fy, float cz)
+    {
+        // Rieles de acero y durmientes de madera en el foso de vías
+        for (float dz = -1.2f; dz <= 1.2f; dz += 2.4f)
+            Bx(par, mSTL, 16f, .12f, .12f, cx, fy + .06f, cz + dz * .45f);
+        for (float dx = -7.5f; dx <= 7.5f; dx += .85f)
+            Bx(par, mWD, .22f, .08f, 2.2f, cx + dx, fy + .03f, cz);
+
+        // Vagón de Metro 3D estacionado (carrocería verde/crema, ventanas, focos y techo)
+        var v = new GameObject("VagonMetro").transform; v.SetParent(par, false);
+        v.position = new Vector3(cx, fy + .14f, cz);
+        Bx(v, mDK, 9.6f, .35f, 2.35f, 0, .18f, 0); // chasis/bogies
+        Bx(v, mOlive, 9.4f, 1.15f, 2.25f, 0, .92f, 0); // carrocería inferior
+        Bx(v, GetSheetMat(), 9.35f, .85f, 2.22f, 0, 1.92f, 0); // franja superior crema
+        Bx(v, mDK, 9.5f, .24f, 2.3f, 0, 2.45f, 0); // techo curvo
+        for (int i = -3; i <= 3; i++)
+            Bx(v, mDK, .92f, .62f, 2.28f, i * 1.25f, 1.9f, 0); // ventanas
+        Bx(v, mLamp, .12f, .28f, .28f, -4.72f, 1.0f, -.55f); // focos delanteros
+        Bx(v, mLamp, .12f, .28f, .28f, -4.72f, 1.0f, .55f);
+    }
+
+    void ConstruirVagonCarga(Transform par, float cx, float fy, float cz)
+    {
+        // Vía férrea de carga + vagón plataforma con cajas de artillería
+        for (float dz = -1.1f; dz <= 1.1f; dz += 2.2f)
+            Bx(par, mSTL, 20f, .12f, .12f, cx, fy + .06f, cz + dz * .45f);
+        for (float dx = -9.5f; dx <= 9.5f; dx += .9f)
+            Bx(par, mWD, .22f, .08f, 2.1f, cx + dx, fy + .03f, cz);
+
+        var v = new GameObject("VagonMuniciones").transform; v.SetParent(par, false);
+        v.position = new Vector3(cx, fy + .14f, cz);
+        Bx(v, mDK, 8.4f, .32f, 2.3f, 0, .18f, 0);
+        Bx(v, mWD, 8.2f, .16f, 2.2f, 0, .42f, 0);
+        Bx(v, mCrate, 1.6f, 1.2f, 1.6f, -2.4f, 1.1f, 0);
+        Bx(v, mCrate, 1.4f, 1.0f, 1.5f, 0f, 1.0f, 0);
+        Bx(v, mOlive, 1.8f, .95f, 1.5f, 2.4f, .98f, 0);
+        Bx(v, GetYellowMat(), 1.82f, .12f, 1.52f, 2.4f, 1.1f, 0);
+    }
+
+    void TorreRadio3D(float x, float fy, float z)
+    {
+        var tr = new GameObject("TorreRadio").transform; tr.SetParent(worldRoot, false);
+        tr.position = new Vector3(x, fy, z);
+        Bx(tr, sCon.mt, 2.6f, .6f, 2.6f, 0, .3f, 0);
+        foreach (int px in new[] { -1, 1 }) foreach (int pz in new[] { -1, 1 })
+            Limb(tr, mSTL, new Vector3(px * .9f, .6f, pz * .9f), new Vector3(px * .25f, 9.5f, pz * .25f), .06f);
+        for (float h = 2f; h <= 8f; h += 2f)
+            Bx(tr, mDK, 1.8f - h * .14f, .08f, 1.8f - h * .14f, 0, h, 0);
+        Cy(tr, mSTL, .04f, 3.2f, 0, 11.1f, 0).localRotation = Quaternion.identity;
+        Prim(PrimitiveType.Sphere, tr, GetRingMat(), new Vector3(0, 12.7f, 0), Vector3.one * .28f); // baliza roja aérea
     }
 }
